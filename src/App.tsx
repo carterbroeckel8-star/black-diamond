@@ -4172,6 +4172,7 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [toastOn, setToastOn] = useState(false);
   const [tab, setTab] = useState("today");
+  const savingRef = useRef(false);
   const [darkMode, setDarkMode] = useState(SAVED.darkMode ?? true);
   const [notifOn, setNotifOn] = useState(SAVED.notifOn ?? false);
   useEffect(() => {
@@ -4404,6 +4405,7 @@ export default function App() {
     showToast("Never miss twice. Tomorrow is a new day.");
   }
   async function completeReclaim(data) {
+  if (savingRef.current) return; savingRef.current = true; setTimeout(function () { savingRef.current = false; }, 8000);
     const __ru = session && session.user; let __rid = "tmp-" + Date.now(); if (__ru) { try { const { data: __rrow } = await supabase.from("habits").insert({ user_id: __ru.id, name: data.name, color: data.color, is_anti: true, kind: "reclaim", identity: data.name, cue: data.cue, bad_habit: data.oldBehavior, statement: data.replacement, anchor: data.environment }).select("id").single(); if (__rrow && __rrow.id) __rid = __rrow.id; } catch (e) {} }
     setAnti((p) => [
       ...p,
@@ -4426,9 +4428,11 @@ export default function App() {
       },
     ]);
     setShowReclaim(false);
+    savingRef.current = false;
     showToast("Reclaim system added. Hold it daily.");
   }
   async function completeBuild(data) {
+  if (savingRef.current) return; savingRef.current = true; setTimeout(function () { savingRef.current = false; }, 8000);
     let __realHabitId = null; const __sbUser3 = session && session.user; if (__sbUser3) { try { const { data: newHabitRow } = await supabase.from("habits").insert({ user_id: __sbUser3.id, name: data.shortName, color: data.color, kind: data.kind, statement: data.statement, identity: data.identity, cue: data.cue, bad_habit: data.badHabit, anchor: data.anchor, days: data.days, goal_count: data.goalCount, goal_unit: data.goalUnit, habit_time: data.habitTime, reminder: data.reminder, is_anti: false }).select().single(); if (newHabitRow) __realHabitId = newHabitRow.id; } catch (e) {} } const newId = __realHabitId || (Math.max(0, ...habits.map((h) => h.id)) + 1);
     setHabits((p) => [
       ...p,
@@ -4459,6 +4463,7 @@ export default function App() {
       },
     ]);
     setShowBuild(false);
+    savingRef.current = false;
     showToast("Habit created. Start today.");
   }
   function updateBlueprint(habitId, isAnti, newBp) {
@@ -5097,6 +5102,13 @@ export default function App() {
             )}
 
             {/* SQUAD */}
+            {tab === "group" && !myGroup && (
+              <div style={{ padding: "54px 30px", textAlign: "center" }}>
+                <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "rgba(255,255,255,0.3)", marginBottom: 12 }}>No squad yet</div>
+                <div style={{ fontSize: 15, color: "rgba(255,255,255,0.55)", lineHeight: 1.65 }}>Your squad, the leaderboard and daily check-ins all live here.</div>
+                <button onClick={() => setTab("settings")} style={{ marginTop: 20, padding: "12px 20px", background: "#fff", color: "#000", border: "none", borderRadius: 12, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Create or join a squad</button>
+              </div>
+            )}
             {tab === "group" && myGroup && (
               <div>
                 <div

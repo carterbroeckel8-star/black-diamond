@@ -4190,6 +4190,7 @@ export default function App() {
     } catch (e) {}
   }, [screen, myName, myGroup, habits, anti, myAvatar, darkMode, notifOn]);
   const [session, setSession] = useState(null);
+  const isCaptain = !myGroup || !myGroup.createdBy || !!(session && session.user && session.user.id === myGroup.createdBy);
   const [scheduleDate, setScheduleDate] = useState(dateKey(new Date()));
   const [schedule, setSchedule] = useState({});
   useEffect(() => {
@@ -4235,7 +4236,7 @@ export default function App() {
     // eslint-disable-next-line
   }, [session]);
 
-  const [members, setMembers] = useState([]); useEffect(() => { let cancelled = false; async function loadHabits() { const me = session && session.user; if (!me) return; const { data: rows } = await supabase.from("habits").select("*"); if (!rows) return; const { data: logRows } = await supabase.from("habit_logs").select("habit_id, log_date").eq("user_id", me.id); const logsByHabit = {}; (logRows || []).forEach((r) => { if (!logsByHabit[r.habit_id]) logsByHabit[r.habit_id] = {}; logsByHabit[r.habit_id][r.log_date] = true; }); const build = rows.filter((r) => !r.is_anti).map((r) => ({ id: r.id, name: r.name, color: r.color, log: logsByHabit[r.id] || {}, identity: r.identity || "", stack: r.cue || "", blueprint: { type: r.kind || "build", identity: r.identity || "", cue: r.cue || "", attractive: "", easy: "", satisfying: "" } })); if (!cancelled) setHabits(build); } loadHabits(); return () => { cancelled = true; }; }, [session && session.user && session.user.id]); useEffect(() => { let cancelled = false; async function loadLeaderboard() { const me = session && session.user; if (!me) { setMembers([]); return; } const palette = ["#4FC3F7", "#81C784", "#FFB74D", "#F06292", "#BA68C8", "#4DB6AC", "#FFD54F", "#E57373"]; const cutoffKey = dateKey(getOffset(45)); let uids = [me.id]; let capId = me.id; if (myGroup && myGroup.id) { const { data: memRows } = await supabase.from("squad_members").select("user_id").eq("squad_id", myGroup.id); if (memRows && memRows.length) uids = memRows.map((r) => r.user_id); capId = myGroup.createdBy || me.id; } const { data: profRows } = await supabase.from("profiles").select("id, name").in("id", uids); const nameMap = {}; (profRows || []).forEach((p) => { nameMap[p.id] = p.name; }); const results = await Promise.all(uids.map(async (uid, idx) => { const { data: logRows } = await supabase.from("habit_logs").select("log_date").eq("user_id", uid).gte("log_date", cutoffKey); const dates = new Set((logRows || []).map((r) => r.log_date)); let i = dates.has(dateKey(getOffset(0))) ? 0 : 1; let streak = 0; while (dates.has(dateKey(getOffset(i)))) { streak++; i++; } let thisWeek = 0; let lastWeek = 0; for (let j = 0; j < 7; j++) { if (dates.has(dateKey(getOffset(j)))) thisWeek++; } for (let j = 7; j < 14; j++) { if (dates.has(dateKey(getOffset(j)))) lastWeek++; } const pct = Math.round((thisWeek / 7) * 100); return { id: uid, name: nameMap[uid] || (uid === me.id ? (myName || "You") : "Member"), pct, streak, votes: (logRows || []).length, trend: thisWeek >= lastWeek ? "up" : "down", color: palette[idx % palette.length], isYou: uid === me.id, isCap: uid === capId }; })); if (!cancelled) setMembers(results); } loadLeaderboard(); return () => { cancelled = true; }; }, [session && session.user && session.user.id, myGroup && myGroup.id, habits, anti]); const [messages, setMessages] = useState([]); const [chatInput, setChatInput] = useState(""); useEffect(() => { let cancelled = false; const gid = myGroup && myGroup.id; if (!gid) { setMessages([]); return; } async function loadMessages() { const { data: rows } = await supabase.from("messages").select("*").eq("squad_id", gid).order("created_at", { ascending: true }).limit(200); if (!cancelled && rows) setMessages(rows); } loadMessages(); const ch = supabase.channel("messages-" + gid).on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "squad_id=eq." + gid }, (payload) => { setMessages((prev) => prev.some((m) => m.id === payload.new.id) ? prev : prev.concat([payload.new])); }).subscribe(); return () => { cancelled = true; supabase.removeChannel(ch); }; }, [myGroup && myGroup.id]); async function sendMessage(bodyText, kind) { const me = session && session.user; const gid = myGroup && myGroup.id; const text = (bodyText || "").trim(); if (!me || !gid || !text) return; const { data: row } = await supabase.from("messages").insert({ squad_id: gid, user_id: me.id, body: text, kind: kind || "chat" }).select().single(); if (row) setMessages((prev) => prev.some((m) => m.id === row.id) ? prev : prev.concat([row])); } const now = new Date(),
+  const [members, setMembers] = useState([]); useEffect(() => { let cancelled = false; async function loadHabits() { const me = session && session.user; if (!me) return; const { data: rows } = await supabase.from("habits").select("*"); if (!rows) return; const { data: logRows } = await supabase.from("habit_logs").select("habit_id, log_date").eq("user_id", me.id); const logsByHabit = {}; (logRows || []).forEach((r) => { if (!logsByHabit[r.habit_id]) logsByHabit[r.habit_id] = {}; logsByHabit[r.habit_id][r.log_date] = true; }); const build = rows.filter((r) => !r.is_anti).map((r) => ({ id: r.id, name: r.name, color: r.color, log: logsByHabit[r.id] || {}, identity: r.identity || "", stack: r.cue || "", blueprint: { type: r.kind || "build", identity: r.identity || "", cue: r.cue || "", attractive: "", easy: "", satisfying: "" } })); if (!cancelled) setHabits(build); const holds = rows.filter((r) => r.is_anti).map((r) => ({ id: r.id, name: r.name, color: r.color, guarded: logsByHabit[r.id] || {}, conflict: r.statement || "", icon: "\u2726", blueprint: { type: "reclaim", identity: r.identity || r.name, oldBehavior: r.bad_habit || "", cue: r.cue || "", craving: "", environment: r.anchor || "", replacement: r.statement || "" } })); if (!cancelled) setAnti(holds); } loadHabits(); return () => { cancelled = true; }; }, [session && session.user && session.user.id]); useEffect(() => { let cancelled = false; async function loadLeaderboard() { const me = session && session.user; if (!me) { setMembers([]); return; } const palette = ["#4FC3F7", "#81C784", "#FFB74D", "#F06292", "#BA68C8", "#4DB6AC", "#FFD54F", "#E57373"]; const cutoffKey = dateKey(getOffset(45)); let uids = [me.id]; let capId = me.id; if (myGroup && myGroup.id) { const { data: memRows } = await supabase.from("squad_members").select("user_id").eq("squad_id", myGroup.id); if (memRows && memRows.length) uids = memRows.map((r) => r.user_id); capId = myGroup.createdBy || me.id; } const { data: profRows } = await supabase.from("profiles").select("id, name").in("id", uids); const nameMap = {}; (profRows || []).forEach((p) => { nameMap[p.id] = p.name; }); const results = await Promise.all(uids.map(async (uid, idx) => { const { data: logRows } = await supabase.from("habit_logs").select("log_date").eq("user_id", uid).gte("log_date", cutoffKey); const dates = new Set((logRows || []).map((r) => r.log_date)); let i = dates.has(dateKey(getOffset(0))) ? 0 : 1; let streak = 0; while (dates.has(dateKey(getOffset(i)))) { streak++; i++; } let thisWeek = 0; let lastWeek = 0; for (let j = 0; j < 7; j++) { if (dates.has(dateKey(getOffset(j)))) thisWeek++; } for (let j = 7; j < 14; j++) { if (dates.has(dateKey(getOffset(j)))) lastWeek++; } const pct = Math.round((thisWeek / 7) * 100); return { id: uid, name: nameMap[uid] || (uid === me.id ? (myName || "You") : "Member"), pct, streak, votes: (logRows || []).length, trend: thisWeek >= lastWeek ? "up" : "down", color: palette[idx % palette.length], isYou: uid === me.id, isCap: uid === capId }; })); if (!cancelled) setMembers(results); } loadLeaderboard(); return () => { cancelled = true; }; }, [session && session.user && session.user.id, myGroup && myGroup.id, habits, anti]); const [messages, setMessages] = useState([]); const [chatInput, setChatInput] = useState(""); useEffect(() => { let cancelled = false; const gid = myGroup && myGroup.id; if (!gid) { setMessages([]); return; } async function loadMessages() { const { data: rows } = await supabase.from("messages").select("*").eq("squad_id", gid).order("created_at", { ascending: true }).limit(200); if (!cancelled && rows) setMessages(rows); } loadMessages(); const ch = supabase.channel("messages-" + gid).on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "squad_id=eq." + gid }, (payload) => { setMessages((prev) => prev.some((m) => m.id === payload.new.id) ? prev : prev.concat([payload.new])); }).subscribe(); return () => { cancelled = true; supabase.removeChannel(ch); }; }, [myGroup && myGroup.id]); async function sendMessage(bodyText, kind) { const me = session && session.user; const gid = myGroup && myGroup.id; const text = (bodyText || "").trim(); if (!me || !gid || !text) return; const { data: row } = await supabase.from("messages").insert({ squad_id: gid, user_id: me.id, body: text, kind: kind || "chat" }).select().single(); if (row) setMessages((prev) => prev.some((m) => m.id === row.id) ? prev : prev.concat([row])); } const now = new Date(),
     dow = now.getDay();
   const wDays = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now);
@@ -4376,6 +4377,7 @@ export default function App() {
   function doGuard(id) {
     const h = anti.find((h) => h.id === id);
     if (!h) return;
+    const __gu = session && session.user; if (__gu) { supabase.from("habit_logs").insert({ habit_id: id, user_id: __gu.id, log_date: TODAY }).then(function () {}, function () {}); }
     setAnti((p) =>
       p.map((x) =>
         x.id !== id ? x : { ...x, guarded: { ...x.guarded, [TODAY]: true } }
@@ -4399,12 +4401,12 @@ export default function App() {
     );
     showToast("Never miss twice. Tomorrow is a new day.");
   }
-  function completeReclaim(data) {
-    const newId = Math.max(0, 9, ...anti.map((a) => a.id)) + 1;
+  async function completeReclaim(data) {
+    const __ru = session && session.user; let __rid = "tmp-" + Date.now(); if (__ru) { try { const { data: __rrow } = await supabase.from("habits").insert({ user_id: __ru.id, name: data.name, color: data.color, is_anti: true, kind: "reclaim", identity: data.name, cue: data.cue, bad_habit: data.oldBehavior, statement: data.replacement, anchor: data.environment }).select("id").single(); if (__rrow && __rrow.id) __rid = __rrow.id; } catch (e) {} }
     setAnti((p) => [
       ...p,
       {
-        id: newId,
+        id: __rid,
         name: data.name,
         color: data.color,
         guarded: {},
@@ -4890,6 +4892,7 @@ export default function App() {
                     />
                   ))}
                 </div>
+                {isCaptain ? (
                 <div style={{ padding: "10px 16px 0" }}>
                   <button
                     onClick={() => setShowBuild(true)}
@@ -4913,6 +4916,9 @@ export default function App() {
                     + Build a new habit
                   </button>
                 </div>
+                ) : (
+          <div style={{ padding: "10px 16px 0", fontSize: 9, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "rgba(255,255,255,0.3)", textAlign: "center" }}>Your captain sets the squad's habits</div>
+        )}
                 <div
                   style={{
                     margin: "14px 16px 0",
@@ -4994,6 +5000,7 @@ export default function App() {
                       />
                     ))}
                   </div>
+                  {isCaptain && (
                   <button
                     onClick={() => setShowReclaim(true)}
                     style={{
@@ -5016,6 +5023,7 @@ export default function App() {
                   >
                     + Reclaim a new habit
                   </button>
+                  )}
                 </div>
                 <div style={{ padding: "12px 16px 0" }}>
                   <button

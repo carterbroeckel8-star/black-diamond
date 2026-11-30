@@ -5288,6 +5288,7 @@ export default function App() {
                           style={{ fontFamily: M, fontSize: 9, color: T.txH }}
                         >
                           {m.streak}d streak · {m.votes} votes ·{" "}
+                          {m.missedYesterday && !m.today ? <span style={{ color: "#F06292" }}>missed yesterday · </span> : null}
                           <span
                             style={{
                               color: m.trend === "up" ? "#81C784" : "#F06292",

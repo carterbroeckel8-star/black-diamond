@@ -727,7 +727,7 @@ function LineChart({ values, color }) {
   );
 }
 
-function HabitDetail({ h, isAnti, onClose, onSaveBlueprint, onDelete, T, darkMode }) {
+function HabitDetail({ h, isAnti, canEdit, onClose, onSaveBlueprint, onDelete, T, darkMode }) {
   const M = "'DM Mono',monospace";
   const F = "'Bebas Neue',sans-serif";
   const S = "'Syne',sans-serif";
@@ -886,6 +886,7 @@ function HabitDetail({ h, isAnti, onClose, onSaveBlueprint, onDelete, T, darkMod
           >
             ← Back
           </button>
+          {canEdit && (<>
           <button
             onClick={() => {
               if (editing) {
@@ -910,6 +911,7 @@ function HabitDetail({ h, isAnti, onClose, onSaveBlueprint, onDelete, T, darkMod
             {editing ? "Save" : "Edit system"}
           </button>
           <button onClick={() => onDelete && onDelete(h.id, isAnti)} style={{ background: "none", border: "none", color: "#F06292", fontSize: 12, fontWeight: 700, cursor: "pointer", padding: 0 }}>Delete</button>
+          </>)}
         </div>
         <div
           style={{
@@ -6243,6 +6245,7 @@ export default function App() {
               onDelete={deleteHabit}
               T={T}
               darkMode={darkMode}
+              canEdit={isCaptain}
             />
           )}
           {showReclaim && (

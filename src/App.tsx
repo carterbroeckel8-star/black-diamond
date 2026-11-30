@@ -5354,13 +5354,13 @@ export default function App() {
                   >
                     Never miss twice
                   </div>
-                  {members.filter((m) => m.missedYesterday && !m.today).length > 0 && (
+                  {members.filter((m) => m.missedYesterday && !m.today && !m.isYou).length > 0 && (
                     <div style={{ marginBottom: 10 }}>
                       <div style={{ fontSize: 13, color: T.tx, lineHeight: 1.55, marginBottom: 9 }}>
-                        {members.filter((m) => m.missedYesterday && !m.today).map((m) => m.name).join(" and ")} missed yesterday. A check-in today keeps it to once.
+                        {members.filter((m) => m.missedYesterday && !m.today && !m.isYou).map((m) => m.name).join(" and ")} missed yesterday. A check-in today keeps it to once.
                       </div>
                       <button
-                        onClick={() => { sendMessage(members.filter((m) => m.missedYesterday && !m.today).map((m) => m.name).join(" and ") + " — one check-in today and it stays at once."); showToast("Nudge sent to the squad chat."); }}
+                        onClick={() => { sendMessage(members.filter((m) => m.missedYesterday && !m.today && !m.isYou).map((m) => m.name).join(" and ") + " — one check-in today and it stays at once."); showToast("Nudge sent to the squad chat."); }}
                         style={{ width: "100%", padding: "10px", background: T.inp, border: `1px solid ${T.br}`, borderRadius: 11, color: T.tx, fontSize: 13, fontWeight: 700, cursor: "pointer" }}
                       >
                         Send them a nudge

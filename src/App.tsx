@@ -4438,6 +4438,19 @@ export default function App() {
     );
     showToast("Never miss twice. Tomorrow is a new day.");
   }
+  async function deleteAccount() {
+    const ok = window.confirm("Delete your account? This permanently erases your profile, your habits and your logged history. This cannot be undone.");
+    if (!ok) return;
+    const typed = window.prompt("Type DELETE to confirm.");
+    if (!typed || typed.trim().toUpperCase() !== "DELETE") { showToast("Account not deleted."); return; }
+    try {
+      const { error } = await supabase.rpc("delete_my_account");
+      if (error) { showToast("Could not delete account: " + (error.message || "try again")); return; }
+    } catch (e) { showToast("Could not delete account - try again."); return; }
+    try { localStorage.removeItem("bd_v1"); } catch (e) {}
+    try { await supabase.auth.signOut(); } catch (e) {}
+    window.location.reload();
+  }
   async function completeReclaim(data) {
   if (savingRef.current) return; savingRef.current = true; setTimeout(function () { savingRef.current = false; }, 8000);
     const __ru = session && session.user; let __rid = "tmp-" + Date.now(); if (__ru) { try { const { data: __rrow } = await supabase.from("habits").insert({ user_id: __ru.id, name: data.name, color: data.color, is_anti: true, kind: "reclaim", identity: data.name, cue: data.cue, bad_habit: data.oldBehavior, statement: data.replacement, anchor: data.environment }).select("id").single(); if (__rrow && __rrow.id) __rid = __rrow.id; } catch (e) {} }
@@ -6219,6 +6232,18 @@ export default function App() {
                     }}
                   >
                     Sign out
+                  </button>
+                  <button
+                    onClick={deleteAccount}
+                    style={{
+                      ...BTN(false),
+                      marginTop: 9,
+                      color: "rgba(255,255,255,0.45)",
+                      borderColor: "rgba(255,255,255,0.1)",
+                      fontSize: 13,
+                    }}
+                  >
+                    Delete account
                   </button>
                 </div>
               </div>

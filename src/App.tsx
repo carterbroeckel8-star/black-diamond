@@ -3222,14 +3222,30 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
 
 function VideoSplash({ onDone }) {
   const ref = useRef(null);
+  const [blocked, setBlocked] = useState(false);
   // Auto-advance after the video ends OR after a max timeout (in case video missing)
   useEffect(() => {
+    const v = ref.current;
+    let cancelled = false;
     const t = setTimeout(onDone, 9000); // fallback if video doesn't fire onEnded
-    return () => clearTimeout(t);
+    if (v) {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(function () { if (!cancelled) setBlocked(true); });
+      }
+    }
+    return () => { cancelled = true; clearTimeout(t); };
   }, []);
   return (
     <div
-      onClick={onDone}
+      onClick={() => {
+        if (blocked) {
+          const v = ref.current;
+          if (v) { setBlocked(false); v.play().catch(function () { onDone(); }); }
+          return;
+        }
+        onDone();
+      }}
       style={{
         width: 390,
         minHeight: 820,
@@ -3254,6 +3270,24 @@ function VideoSplash({ onDone }) {
         style={{ width: "100%", height: "100%", objectFit: "cover" }}
         src="/black-diamond-intro_1.mp4"
       ></video>
+      {blocked && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 14,
+            background: "rgba(0,0,0,0.55)",
+            zIndex: 5,
+          }}
+        >
+          <div style={{ width: 64, height: 64, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.35)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 20, color: "#fff" }}>▶</div>
+          <div style={{ fontFamily: "'DM Mono',monospace", fontSize: 10, letterSpacing: "1.6px", textTransform: "uppercase", color: "rgba(255,255,255,0.65)" }}>Tap to play</div>
+        </div>
+      )}
       <div
         style={{
           position: "absolute",
@@ -4193,7 +4227,7 @@ export default function App() {
     } catch (e) {}
   }, [screen, myName, myGroup, habits, anti, myAvatar, darkMode, notifOn]);
   const [session, setSession] = useState(null);
-  const isCaptain = !myGroup || !myGroup.createdBy || !!(session && session.user && session.user.id === myGroup.createdBy);
+  const isCaptain = !myGroup || !!(session && session.user && session.user.id === myGroup.createdBy);
   const [scheduleDate, setScheduleDate] = useState(dateKey(new Date()));
   const [schedule, setSchedule] = useState({});
   useEffect(() => {

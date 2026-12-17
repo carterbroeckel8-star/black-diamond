@@ -1,0 +1,25 @@
+{
+  "appId": "app.blackdiamondcrew",
+  "appName": "Black Diamond",
+  "webDir": "build",
+  "backgroundColor": "#0a0a0aff",
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#0a0a0aff",
+    "limitsNavigationsToAppBoundDomains": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": true,
+      "backgroundColor": "#0a0a0a",
+      "showSpinner": false
+    },
+    "PushNotifications": {
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "alert"
+      ]
+    }
+  }
+}

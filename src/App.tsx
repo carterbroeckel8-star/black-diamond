@@ -4600,7 +4600,7 @@ export default function App() {
           style={{
             fontFamily: "'Syne',sans-serif",
             background: "#111",
-            minHeight: "100vh",
+            minHeight: "100dvh",
             display: "flex",
             justifyContent: "center",
             padding: "20px 0",
@@ -4649,7 +4649,7 @@ export default function App() {
         style={{
           fontFamily: S,
           background: "#111",
-          minHeight: "100vh",
+          minHeight: "100dvh",
           display: "flex",
           justifyContent: "center",
           padding: "20px 0",
@@ -6299,7 +6299,7 @@ export default function App() {
               backdropFilter: "blur(20px)",
               borderTop: `1px solid ${T.br}`,
               display: "flex",
-              padding: "7px 0 13px",
+              padding: "7px 0 calc(13px + env(safe-area-inset-bottom, 0px))",
             }}
           >
             {[

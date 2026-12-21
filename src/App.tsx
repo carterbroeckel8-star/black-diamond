@@ -4228,6 +4228,10 @@ export default function App() {
   }, [screen, myName, myGroup, habits, anti, myAvatar, darkMode, notifOn]);
   const [session, setSession] = useState(null);
   const isCaptain = !myGroup || !!(session && session.user && session.user.id === myGroup.createdBy);
+  // Squad membership lives in the database, not just this browser. Re-hydrate it
+  // on sign-in so a new device or cleared storage does not look like "no squad".
+  useEffect(() => { let cancelled = false; async function loadMySquad() { const me = session && session.user; if (!me) return; const { data: mem } = await supabase.from("squad_members").select("squad_id").eq("user_id", me.id).limit(1); if (!mem || !mem.length || cancelled) return; const { data: sq } = await supabase.from("squads").select("*").eq("id", mem[0].squad_id).maybeSingle(); if (!sq || cancelled) return; setMyGroup((prev) => (prev && prev.id === sq.id) ? prev : { id: sq.id, name: sq.name, code: sq.invite_code, createdBy: sq.created_by, identity: (prev && prev.identity) || "We show up for each other, every single day." }); } loadMySquad(); return () => { cancelled = true; }; // eslint-disable-next-line
+  }, [session]);
   const [scheduleDate, setScheduleDate] = useState(dateKey(new Date()));
   const [schedule, setSchedule] = useState({});
   useEffect(() => {

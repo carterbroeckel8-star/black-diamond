@@ -898,6 +898,7 @@ export function SquadForm({
 }
 
 export function Squad({
+  onPerson,
   goal,
   group,
   members,
@@ -1008,60 +1009,64 @@ export function Squad({
 
       <Section title="Leaderboard" right="Last 7 days" />
       <div className="bd-list">
-        {rows.map((m) => (
-          <div
-            className="bd-row"
-            key={m.id}
-            style={{
-              "--inset": "96px",
-              padding: "11px 16px",
-              background: m.isYou ? "var(--blueTint)" : undefined,
-            }}
-          >
-            <span
-              className="bd-num"
+        {rows.map((m) => {
+          const Row = m.isYou ? "div" : "button";
+          return (
+            <Row
+              onClick={m.isYou ? undefined : () => onPerson(m)}
+              className="bd-row"
+              key={m.id}
               style={{
-                width: 32,
-                flex: "none",
-                fontSize: 15,
-                fontWeight: 600,
-                color: m.isYou ? "var(--blueInk)" : "var(--tx2)",
+                "--inset": "96px",
+                padding: "11px 16px",
+                background: m.isYou ? "var(--blueTint)" : undefined,
               }}
             >
-              {ranked.indexOf(m) + 1}
-            </span>
-            <Avatar name={m.name} src={m.isYou ? myAvatar : null} />
-            <div style={{ flex: 1, minWidth: 0, margin: "0 12px" }}>
-              <div className="bd-name">
-                {m.name}
-                {m.isYou ? " (You)" : ""}
-              </div>
-              <div style={{ fontSize: 13, color: "var(--tx2)" }}>
-                {m.streak
-                  ? m.streak + "-day streak"
-                  : m.votes > 0 && m.missedYesterday
-                  ? "Missed yesterday"
-                  : "No streak yet"}
-              </div>
-            </div>
-            <div style={{ width: 56, flex: "none", textAlign: "right" }}>
-              <div
+              <span
                 className="bd-num"
-                style={{ fontSize: 17, fontWeight: 600, marginBottom: 5 }}
+                style={{
+                  width: 32,
+                  flex: "none",
+                  fontSize: 15,
+                  fontWeight: 600,
+                  color: m.isYou ? "var(--blueInk)" : "var(--tx2)",
+                }}
               >
-                {m.pct}%
+                {ranked.indexOf(m) + 1}
+              </span>
+              <Avatar name={m.name} src={m.isYou ? myAvatar : null} />
+              <div style={{ flex: 1, minWidth: 0, margin: "0 12px" }}>
+                <div className="bd-name">
+                  {m.name}
+                  {m.isYou ? " (You)" : ""}
+                </div>
+                <div style={{ fontSize: 13, color: "var(--tx2)" }}>
+                  {m.streak
+                    ? m.streak + "-day streak"
+                    : m.votes > 0 && m.missedYesterday
+                    ? "Missed yesterday"
+                    : "No streak yet"}
+                </div>
               </div>
-              <div className="bd-bar">
-                <b
-                  style={{
-                    width: m.pct + "%",
-                    background: m.isYou ? "var(--blue)" : "var(--tx)",
-                  }}
-                />
+              <div style={{ width: 56, flex: "none", textAlign: "right" }}>
+                <div
+                  className="bd-num"
+                  style={{ fontSize: 17, fontWeight: 600, marginBottom: 5 }}
+                >
+                  {m.pct}%
+                </div>
+                <div className="bd-bar">
+                  <b
+                    style={{
+                      width: m.pct + "%",
+                      background: m.isYou ? "var(--blue)" : "var(--tx)",
+                    }}
+                  />
+                </div>
               </div>
-            </div>
-          </div>
-        ))}
+            </Row>
+          );
+        })}
         {n > 8 ? (
           <button className="bd-row bd-link" onClick={() => setAll(!all)}>
             {all ? "Show fewer" : "Show all " + n}
@@ -1345,6 +1350,7 @@ export function Chat({
   value,
   setValue,
   onSend,
+  onMessage,
   head,
 }) {
   const box = useRef(null);
@@ -1408,19 +1414,15 @@ export function Chat({
                 </div>
               ) : null}
               {m.kind === "checkin" ? (
-                <div
-                  style={{
-                    textAlign: "center",
-                    fontSize: 13,
-                    color: "var(--tx2)",
-                    margin: "12px 16px",
-                  }}
+                <button
+                  className="bd-sys"
+                  onClick={() => onMessage(m, nameOf(m.user_id), mine)}
                 >
                   <b style={{ fontWeight: 600, color: "var(--tx)" }}>
                     {mine ? "You" : nameOf(m.user_id)}
                   </b>{" "}
                   checked in. {m.body}
-                </div>
+                </button>
               ) : (
                 <div
                   className={mine ? "mine" : ""}
@@ -1442,7 +1444,12 @@ export function Chat({
                       {nameOf(m.user_id)}
                     </span>
                   ) : null}
-                  <div className="bd-bub">{m.body}</div>
+                  <button
+                    className="bd-bub tap"
+                    onClick={() => onMessage(m, nameOf(m.user_id), mine)}
+                  >
+                    {m.body}
+                  </button>
                 </div>
               )}
             </div>
@@ -1483,12 +1490,13 @@ export function Settings({
   memberCount,
   dark,
   setDark,
-  notifOn,
-  onNotif,
   onPhoto,
   onCopy,
   onSignOut,
   onDelete,
+  onContact,
+  onLeave,
+  lists,
   form,
 }) {
   const Val = ({ children }) => (
@@ -1543,6 +1551,15 @@ export function Settings({
           <button className="bd-row bd-link" onClick={onCopy}>
             Copy invite code
           </button>
+          {!isCaptain ? (
+            <button
+              className="bd-row bd-link"
+              style={{ color: "var(--red)" }}
+              onClick={onLeave}
+            >
+              Leave squad
+            </button>
+          ) : null}
         </div>
       ) : (
         <SquadForm {...form} />
@@ -1560,16 +1577,31 @@ export function Settings({
             onClick={() => setDark(!dark)}
           />
         </div>
-        {notifOn ? (
-          <div className="bd-row" style={row}>
-            <span>Notifications</span>
-            <Val>On</Val>
-          </div>
-        ) : (
-          <button className="bd-row bd-link" onClick={onNotif}>
-            Turn on notifications
-          </button>
-        )}
+      </div>
+
+      {lists}
+
+      <Section title="Help and rules" />
+      <div className="bd-list">
+        <button className="bd-row bd-link" onClick={onContact}>
+          Contact us
+        </button>
+        <a
+          className="bd-row bd-link"
+          href="/rules.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Community rules
+        </a>
+        <a
+          className="bd-row bd-link"
+          href="/privacy.html"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Privacy policy
+        </a>
       </div>
 
       <Section title="Account" />

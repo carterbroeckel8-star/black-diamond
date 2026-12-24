@@ -27,6 +27,7 @@ import {
   TodayCard,
   amount,
 } from "./captain";
+import { SAFETY_CSS, PersonSheet, ContactSheet, PeopleList } from "./safety";
 const supabase = createClient(
   "https://dfoirzqmqezomgfbcncx.supabase.co",
   "sb_publishable_ktYshEjlmAzMjFnpWZkSSw_1MTdq_Lr",
@@ -2887,16 +2888,24 @@ function SignIn({ onBack, onComplete }) {
         Continue with Google
       </button>
       <div
+        className="si-legal"
         style={{
-          fontFamily: M,
           fontSize: 14,
-          color: "rgba(255,255,255,0.25)",
+          color: "rgba(235,235,245,.62)",
           textAlign: "center",
-          lineHeight: 1.7,
+          lineHeight: 1.6,
           marginTop: "auto",
         }}
       >
-        Your data stays yours. Always.
+        By continuing you agree to the{" "}
+        <a href="/rules.html" target="_blank" rel="noreferrer">
+          community rules
+        </a>{" "}
+        and{" "}
+        <a href="/privacy.html" target="_blank" rel="noreferrer">
+          privacy policy
+        </a>
+        .
       </div>
     </div>
   );
@@ -3220,6 +3229,12 @@ export default function App() {
   const [mapRow, setMapRow] = useState(undefined);
   const [commits, setCommits] = useState([]);
   const [pastVotes, setPastVotes] = useState(0);
+  const [person, setPerson] = useState(null);
+  const [showContact, setShowContact] = useState(false);
+  const [blocked, setBlocked] = useState([]);
+  const [removed, setRemoved] = useState([]);
+  // Bumped to re-read squad membership and chat after a change or on return to the app.
+  const [tick, setTick] = useState(0);
   const fileInputRef = useRef(null);
   const [toast, setToast] = useState("");
   const [toastOn, setToastOn] = useState(false);
@@ -3260,6 +3275,7 @@ export default function App() {
   // on sign-in so a new device or cleared storage does not look like "no squad".
   useEffect(() => {
     let cancelled = false;
+    const had = myGroup && myGroup.id;
     async function loadMySquad() {
       const me = session && session.user;
       if (!me) return;
@@ -3268,7 +3284,17 @@ export default function App() {
         .select("squad_id")
         .eq("user_id", me.id)
         .limit(1);
-      if (!mem || !mem.length || cancelled) return;
+      if (!mem || cancelled) return;
+      if (!mem.length) {
+        // Left or removed: this device must not keep showing the old squad.
+        if (had) {
+          setMyGroup((prev) => (prev && prev.id === had ? null : prev));
+          setHabits([]);
+          setAnti([]);
+          showToast("You're no longer in that squad.");
+        }
+        return;
+      }
       const { data: sq } = await supabase
         .from("squads")
         .select("*")
@@ -3295,7 +3321,7 @@ export default function App() {
     return () => {
       cancelled = true;
     }; // eslint-disable-next-line
-  }, [session]);
+  }, [session, tick]);
   // A phone can keep the app open past midnight; start fresh on the new day.
   useEffect(() => {
     const f = () => {
@@ -3304,6 +3330,7 @@ export default function App() {
         dateKey(new Date()) !== TODAY
       )
         window.location.reload();
+      else if (document.visibilityState === "visible") setTick((n) => n + 1);
     };
     document.addEventListener("visibilitychange", f);
     return () => document.removeEventListener("visibilitychange", f);
@@ -3403,6 +3430,8 @@ export default function App() {
       _squad: gid,
       _map: map,
     });
+    if (error && String(error.message).indexOf("OBJECTIONABLE") >= 0)
+      return "Something on the map breaks the community rules. Change the wording and try again.";
     if (error || !data)
       return "That didn't share. Check your connection and try again.";
     const first = !mapRow;
@@ -3615,6 +3644,7 @@ export default function App() {
       cancelled = true;
     };
   }, [
+    tick,
     session && session.user && session.user.id,
     myGroup && myGroup.id,
     habits,
@@ -3662,26 +3692,108 @@ export default function App() {
       cancelled = true;
       supabase.removeChannel(ch);
     };
-  }, [myGroup && myGroup.id]);
+  }, [myGroup && myGroup.id, tick]);
   async function sendMessage(bodyText, kind) {
-    const me = session && session.user;
     const text = (bodyText || "").trim();
-    if (!me || !gid || !text) return;
-    const { data: row } = await supabase
+    if (!uid || !gid || !text) return false;
+    const { data: row, error } = await supabase
       .from("messages")
-      .insert({
-        squad_id: gid,
-        user_id: me.id,
-        body: text,
-        kind: kind || "chat",
-      })
+      .insert({ squad_id: gid, user_id: uid, body: text, kind: kind || "chat" })
       .select()
       .single();
-    if (row)
-      setMessages((prev) =>
-        prev.some((m) => m.id === row.id) ? prev : prev.concat([row])
+    if (error || !row) {
+      showToast(
+        error && String(error.message).indexOf("OBJECTIONABLE") >= 0
+          ? "That breaks the community rules, so it wasn't sent."
+          : "That didn't send. Check your connection and try again."
       );
+      return false;
+    }
+    setMessages((prev) =>
+      prev.some((m) => m.id === row.id) ? prev : prev.concat([row])
+    );
+    return true;
   }
+  const FAIL = "That didn't work. Check your connection and try again.";
+  async function reportTarget(p, reason) {
+    const { error } = await supabase.rpc("report_content", {
+      _kind: p.message ? "message" : "person",
+      _reason: reason,
+      _message: p.message ? p.message.id : null,
+      _person: p.id,
+      _squad: gid,
+    });
+    return error ? FAIL : "";
+  }
+  async function blockPerson(p) {
+    const { error } = await supabase
+      .from("blocks")
+      .insert({ user_id: uid, blocked_id: p.id, blocked_name: p.name });
+    if (error && error.code !== "23505") return FAIL;
+    setMessages((prev) => prev.filter((m) => m.user_id !== p.id));
+    loadSafety();
+    showToast(p.name + " is blocked. Unblock them in Settings.");
+    return "";
+  }
+  async function deleteMessage(p) {
+    const { error } = await supabase
+      .from("messages")
+      .delete()
+      .eq("id", p.message.id);
+    if (error) return FAIL;
+    setMessages((prev) => prev.filter((m) => m.id !== p.message.id));
+    return "";
+  }
+  async function removePerson(p) {
+    const { error } = await supabase.rpc("remove_member", {
+      _squad: gid,
+      _user: p.id,
+    });
+    if (error) return FAIL;
+    setCommits((c) => c.filter((x) => x.user_id !== p.id));
+    setMembers((m) => m.filter((x) => x.id !== p.id));
+    loadSafety();
+    showToast(p.name + " was removed.");
+    return "";
+  }
+  async function leaveSquad() {
+    if (
+      !window.confirm(
+        "Leave " + myGroup.name + "? You can rejoin later with the code."
+      )
+    )
+      return;
+    const { error } = await supabase.rpc("leave_squad", { _squad: gid });
+    if (error) return showToast(FAIL);
+    setMyGroup(null);
+    setHabits([]);
+    setAnti([]);
+    showToast("You left the squad.");
+  }
+  async function loadSafety() {
+    if (!uid) return;
+    const [b, r] = await Promise.all([
+      supabase
+        .from("blocks")
+        .select("blocked_id, blocked_name")
+        .eq("user_id", uid),
+      gid
+        ? supabase
+            .from("squad_removals")
+            .select("user_id, name")
+            .eq("squad_id", gid)
+        : { data: [] },
+    ]);
+    if (b.data)
+      setBlocked(
+        b.data.map((x) => ({ id: x.blocked_id, name: x.blocked_name }))
+      );
+    if (r.data)
+      setRemoved(r.data.map((x) => ({ id: x.user_id, name: x.name })));
+  }
+  useEffect(() => {
+    if (tab === "settings") loadSafety();
+  }, [tab, uid, gid]);
   const sorted = [
     ...(members.length
       ? members
@@ -3789,7 +3901,9 @@ export default function App() {
       });
       if (__er || !__sq) {
         showToast(
-          "Could not create squad: " + ((__er && __er.message) || "try again")
+          String((__er && __er.message) || "").indexOf("OBJECTIONABLE") >= 0
+            ? "That name breaks the community rules. Pick another."
+            : "Could not create the squad. Try again."
         );
         return;
       }
@@ -3807,6 +3921,8 @@ export default function App() {
         showToast(
           __m.indexOf("SQUAD_NOT_FOUND") >= 0
             ? "Squad code not found. Double check and try again."
+            : __m.indexOf("REMOVED_FROM_SQUAD") >= 0
+            ? "The captain removed you from this squad. Ask them to let you back in."
             : "Could not join that squad: " + (__m || "try again")
         );
         return;
@@ -3847,7 +3963,9 @@ export default function App() {
       });
       if (__er || !__sq) {
         showToast(
-          "Could not create squad: " + ((__er && __er.message) || "try again")
+          String((__er && __er.message) || "").indexOf("OBJECTIONABLE") >= 0
+            ? "That name breaks the community rules. Pick another."
+            : "Could not create the squad. Try again."
         );
         return;
       }
@@ -3865,6 +3983,8 @@ export default function App() {
         showToast(
           __m.indexOf("SQUAD_NOT_FOUND") >= 0
             ? "Squad code not found. Double check and try again."
+            : __m.indexOf("REMOVED_FROM_SQUAD") >= 0
+            ? "The captain removed you from this squad. Ask them to let you back in."
             : "Could not join that squad: " + (__m || "try again")
         );
         return;
@@ -4170,23 +4290,6 @@ export default function App() {
       showToast("Your code is " + code);
     }
   }
-  async function enableNotifications() {
-    if (typeof Notification === "undefined") {
-      showToast("This device does not support notifications.");
-      return;
-    }
-    try {
-      const perm = await Notification.requestPermission();
-      if (perm === "granted") {
-        setNotifOn(true);
-        showToast("Notifications on.");
-      } else if (perm === "denied")
-        showToast("Notifications are blocked in your browser settings.");
-      else showToast("Notifications not enabled.");
-    } catch (e) {
-      showToast("Could not enable notifications.");
-    }
-  }
   const openDetail = (habit, isAnti) =>
     setDetailHabit({
       habit: { ...habit, color: isAnti ? T.amber : T.blue },
@@ -4210,7 +4313,7 @@ export default function App() {
 
   return (
     <>
-      <style>{CSS + CAPTAIN_CSS}</style>
+      <style>{CSS + CAPTAIN_CSS + SAFETY_CSS}</style>
       <div className="bd-stage">
         <div
           className={
@@ -4273,8 +4376,10 @@ export default function App() {
                     onBuild={() => setShowBuild(true)}
                     onReclaim={() => setShowReclaim(true)}
                     onCheckin={(t) => {
-                      sendMessage(t, "checkin");
-                      showToast("Check-in sent. Your squad sees you.");
+                      sendMessage(t, "checkin").then(
+                        (ok) =>
+                          ok && showToast("Check-in sent. Your squad sees you.")
+                      );
                     }}
                     toast={showToast}
                   />
@@ -4288,6 +4393,7 @@ export default function App() {
                       members={sorted}
                       messages={messages}
                       myAvatar={myAvatar}
+                      onPerson={(m) => setPerson({ id: m.id, name: m.name })}
                       goal={
                         mapRow ? (
                           <GoalCard
@@ -4311,8 +4417,10 @@ export default function App() {
                           names.join(" and ") +
                             ", one check-in today and it stays at once.",
                           "chat"
+                        ).then(
+                          (ok) =>
+                            ok && showToast("Nudge sent to the squad chat.")
                         );
-                        showToast("Nudge sent to the squad chat.");
                       }}
                     />
                   ) : (
@@ -4329,7 +4437,13 @@ export default function App() {
                     myId={session && session.user && session.user.id}
                     value={chatInput}
                     setValue={setChatInput}
-                    onSend={(t) => sendMessage(t, "chat")}
+                    onSend={async (t) => {
+                      if (!(await sendMessage(t, "chat")))
+                        setChatInput((now) => now || t);
+                    }}
+                    onMessage={(message, name, mine) =>
+                      setPerson({ id: message.user_id, name, mine, message })
+                    }
                     head={head}
                   />
                 ) : (
@@ -4357,14 +4471,53 @@ export default function App() {
                     memberCount={Math.max(1, members.length)}
                     dark={darkMode}
                     setDark={setDarkMode}
-                    notifOn={notifOn}
-                    onNotif={enableNotifications}
                     onPhoto={() =>
                       fileInputRef.current && fileInputRef.current.click()
                     }
                     onCopy={copyCode}
                     onSignOut={signOut}
                     onDelete={deleteAccount}
+                    onLeave={leaveSquad}
+                    onContact={() => setShowContact(true)}
+                    lists={
+                      <>
+                        <PeopleList
+                          title="Blocked people"
+                          rows={blocked}
+                          action="Unblock"
+                          onAction={async (p) => {
+                            const { error } = await supabase
+                              .from("blocks")
+                              .delete()
+                              .eq("user_id", uid)
+                              .eq("blocked_id", p.id);
+                            if (error) return showToast(FAIL);
+                            loadSafety();
+                            setTick((n) => n + 1);
+                          }}
+                        />
+                        {isCaptain ? (
+                          <PeopleList
+                            title="Removed from squad"
+                            rows={removed}
+                            action="Let back in"
+                            onAction={async (p) => {
+                              const { error } = await supabase
+                                .from("squad_removals")
+                                .delete()
+                                .eq("squad_id", gid)
+                                .eq("user_id", p.id);
+                              if (error) return showToast(FAIL);
+                              loadSafety();
+                              showToast(
+                                (p.name || "They") +
+                                  " can rejoin with the code now."
+                              );
+                            }}
+                          />
+                        ) : null}
+                      </>
+                    }
                     form={form}
                   />
                 </Screen>
@@ -4395,6 +4548,29 @@ export default function App() {
                   onCancel={() => setShowReclaim(false)}
                   T={T}
                   darkMode={darkMode}
+                />
+              )}
+              {person && (
+                <PersonSheet
+                  target={person}
+                  isCaptain={isCaptain}
+                  onReport={reportTarget}
+                  onBlock={blockPerson}
+                  onDelete={deleteMessage}
+                  onRemove={removePerson}
+                  onClose={() => setPerson(null)}
+                />
+              )}
+              {showContact && (
+                <ContactSheet
+                  onSend={async (text) => {
+                    const { error } = await supabase.rpc("report_content", {
+                      _kind: "contact",
+                      _reason: text,
+                    });
+                    return error ? FAIL : "";
+                  }}
+                  onClose={() => setShowContact(false)}
                 />
               )}
               {showSetup && isCaptain && gid && (

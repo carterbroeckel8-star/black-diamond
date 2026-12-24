@@ -4209,6 +4209,8 @@ export default function App() {
   const savingRef = useRef(false);
   const [darkMode, setDarkMode] = useState(SAVED.darkMode ?? true);
   const [notifOn, setNotifOn] = useState(SAVED.notifOn ?? false);
+  // Stored preference must not outlive the real permission (user may revoke it).
+  useEffect(() => { if (typeof Notification === "undefined" || Notification.permission !== "granted") setNotifOn(false); }, []);
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -6206,7 +6208,7 @@ export default function App() {
                         The daily cue that starts your habit loop.
                       </div>
                       <button
-                        onClick={() => setNotifOn(true)}
+                        onClick={async () => { if (typeof Notification === "undefined") { showToast("This device does not support notifications."); return; } try { const perm = await Notification.requestPermission(); if (perm === "granted") { setNotifOn(true); showToast("Notifications on."); } else if (perm === "denied") { showToast("Notifications are blocked in your browser settings."); } else { showToast("Notifications not enabled."); } } catch (e) { showToast("Could not enable notifications."); } }}
                         style={BTN(true)}
                       >
                         Enable notifications

@@ -16,7 +16,17 @@ import {
   Progress,
   Chat,
   Settings,
+  dueOn,
+  streakBy,
 } from "./ui";
+import {
+  CAPTAIN_CSS,
+  CaptainSetup,
+  CommitScreen,
+  GoalCard,
+  TodayCard,
+  amount,
+} from "./captain";
 const supabase = createClient(
   "https://dfoirzqmqezomgfbcncx.supabase.co",
   "sb_publishable_ktYshEjlmAzMjFnpWZkSSw_1MTdq_Lr",
@@ -156,7 +166,13 @@ function HabitDetail({
     { key: "environment", label: "My environment change", ph: "I changed..." },
     { key: "replacement", label: "What I do instead", ph: "Instead I..." },
   ];
-  const fields = isBuild ? buildFields : reclaimFields;
+  const allFields = isBuild
+    ? [{ key: "statement", label: "The habit" }, ...buildFields]
+    : reclaimFields;
+  // Readers only see what was filled in; the statement is edited on the map.
+  const fields = allFields.filter((f) =>
+    canEdit ? f.key !== "statement" : bp[f.key]
+  );
 
   const inp = {
     width: "100%",
@@ -431,7 +447,7 @@ function HabitDetail({
             Your blueprint
           </div>
           <div style={{ flex: 1, height: 1, background: T.br }} />
-          {!editing && (
+          {canEdit && !editing && (
             <div
               style={{
                 fontFamily: M,
@@ -2871,7 +2887,8 @@ function SignIn({ onBack, onComplete }) {
           marginBottom: 24,
         }}
       >
-        Welcome in</div>
+        Welcome in
+      </div>
       <button
         onClick={async () => {
           await supabase.auth.signInWithOAuth({
@@ -2911,77 +2928,16 @@ function SignIn({ onBack, onComplete }) {
   );
 }
 
-function suggestIdentity(behavior) {
-  const b = behavior.trim().toLowerCase();
-  // Athletic-leaning smart templates with keyword matching
-  const rules = [
-    {
-      kw: ["gym", "lift", "weight", "train", "workout", "exercise"],
-      id: "someone who trains like an athlete",
-    },
-    {
-      kw: ["run", "jog", "sprint", "cardio", "mile"],
-      id: "someone who runs every day, no excuses",
-    },
-    {
-      kw: ["protein", "eat", "meal", "nutrition", "diet", "food"],
-      id: "someone who fuels their body with purpose",
-    },
-    {
-      kw: ["sleep", "rest", "bed", "recover"],
-      id: "someone who recovers like a professional",
-    },
-    {
-      kw: ["water", "hydrate", "drink"],
-      id: "someone who takes care of their body",
-    },
-    {
-      kw: ["read", "book", "study", "learn"],
-      id: "someone who sharpens their mind daily",
-    },
-    {
-      kw: ["stretch", "mobility", "yoga", "warm"],
-      id: "someone who moves with intention",
-    },
-    {
-      kw: ["meditat", "breath", "visualize", "mindful", "journal"],
-      id: "someone who trains their mind as hard as their body",
-    },
-    {
-      kw: ["practice", "drill", "skill", "shoot", "ball"],
-      id: "someone who masters their craft through reps",
-    },
-    { kw: ["wake", "morning", "early"], id: "someone who owns their mornings" },
-  ];
-  for (const r of rules) {
-    if (r.kw.some((k) => b.includes(k))) return "I am " + r.id;
-  }
-  return "I am someone who shows up every single day";
-}
-
 function Onboarding({ onComplete, T, darkMode }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [squadChoice, setSquadChoice] = useState(null);
   const [squadName, setSquadName] = useState("");
   const [squadCode, setSquadCode] = useState("");
-  const [behavior, setBehavior] = useState("");
-  const [cue, setCue] = useState("");
-  const [identity, setIdentity] = useState("");
-  const [habitColor, setHabitColor] = useState(BLUE);
   const F = SYS;
   const M = SYS;
   const S = SYS;
-  const COLORS = [
-    "#4FC3F7",
-    "#81C784",
-    "#FFB74D",
-    T.red,
-    "#CE93D8",
-    "#4DB6AC",
-    "#FF8A65",
-  ];
-  const TOTAL = 5;
+  const TOTAL = 2;
 
   const inp = {
     width: "100%",
@@ -3178,7 +3134,8 @@ function Onboarding({ onComplete, T, darkMode }) {
                 opacity: 0.8,
               }}
             >
-              You'll be the captain. Invite your crew with a code.
+              You'll be the captain. You set the goal and share it with your
+              crew.
             </div>
           </div>
           <div
@@ -3239,18 +3196,14 @@ function Onboarding({ onComplete, T, darkMode }) {
           )}
           <button
             onClick={() => {
-              if (squadChoice === "create" && squadName.trim()) setStep(2);
-              else if (squadChoice === "join" && squadCode.trim())
-                onComplete({
-                  name: name.trim(),
-                  squadChoice,
-                  squadName: "",
-                  squadCode: squadCode.trim(),
-                  behavior: "",
-                  cue: "",
-                  identity: "",
-                  habitColor,
-                });
+              const value = squadChoice === "create" ? squadName : squadCode;
+              if (!squadChoice || !value.trim()) return;
+              onComplete({
+                name: name.trim(),
+                squadChoice,
+                squadName: squadName.trim(),
+                squadCode: squadCode.trim(),
+              });
             }}
             style={prim(
               (squadChoice === "create" && squadName.trim()) ||
@@ -3262,221 +3215,6 @@ function Onboarding({ onComplete, T, darkMode }) {
         </div>
       </div>
     );
-
-  // Step 2 — The behavior (start small + concrete)
-  if (step === 2)
-    return (
-      <div style={wrap}>
-        <div style={pad}>
-          <button onClick={() => setStep(1)} style={back}>
-            ‹ Back
-          </button>
-          <PB />
-          <Head
-            n="Step 3"
-            title="What's one thing you want to start doing?"
-            sub="Keep it simple and concrete. One behavior. You can add more once you're in."
-          />
-          <input
-            autoFocus
-            value={behavior}
-            onChange={(e) => setBehavior(e.target.value)}
-            placeholder="e.g. Hit the gym"
-            style={inp}
-            maxLength={28}
-          />
-          <div
-            style={{
-              fontFamily: M,
-              fontSize: 14,
-              color: T.txH,
-              lineHeight: 1.6,
-              marginTop: 10,
-            }}
-          >
-            Don't overthink it. The smallest action you'll actually repeat beats
-            the perfect one you won't.
-          </div>
-          <button
-            onClick={() => behavior.trim() && setStep(3)}
-            style={prim(behavior.trim().length > 0)}
-          >
-            Continue
-          </button>
-        </div>
-      </div>
-    );
-
-  // Step 3 — The cue (make it obvious)
-  if (step === 3)
-    return (
-      <div style={wrap}>
-        <div style={pad}>
-          <button onClick={() => setStep(2)} style={back}>
-            ‹ Back
-          </button>
-          <PB />
-          <Head
-            n="Step 4"
-            title="When will you do it?"
-            sub="A habit needs a moment to live in. Tie it to a time or something you already do."
-          />
-          <input
-            autoFocus
-            value={cue}
-            onChange={(e) => setCue(e.target.value)}
-            placeholder="e.g. After morning practice"
-            style={inp}
-            maxLength={40}
-          />
-          <div
-            style={{
-              background: T.inp,
-              border: "none",
-              borderRadius: 14,
-              padding: "12px 14px",
-              marginTop: 14,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: M,
-                fontSize: 13,
-                color: T.txH,
-                fontWeight: 700,
-                marginBottom: 5,
-              }}
-            >
-              Why this matters
-            </div>
-            <div style={{ fontSize: 15, color: T.txS, lineHeight: 1.6 }}>
-              "Make it obvious." A specific time and place makes a habit far
-              more likely to stick.
-            </div>
-          </div>
-          <button
-            onClick={() => {
-              if (cue.trim()) {
-                setIdentity(suggestIdentity(behavior));
-                setStep(4);
-              }
-            }}
-            style={prim(cue.trim().length > 0)}
-          >
-            Continue
-          </button>
-        </div>
-      </div>
-    );
-
-  // Step 4 — Identity emerges (auto-generated, editable)
-  if (step === 4) {
-    const suggestion = suggestIdentity(behavior);
-    return (
-      <div style={wrap}>
-        <div style={pad}>
-          <button onClick={() => setStep(3)} style={back}>
-            ‹ Back
-          </button>
-          <PB />
-          <Head
-            n="Step 5"
-            title="Here's who that makes you."
-            sub="You didn't just pick a habit. You picked a person to become. This is what every rep votes for."
-          />
-          <div
-            style={{
-              background: `${habitColor}14`,
-              border: "none",
-              borderRadius: 16,
-              padding: "18px 18px",
-              marginBottom: 14,
-            }}
-          >
-            <div
-              style={{
-                fontFamily: M,
-                fontSize: 13,
-                color: T.txH,
-                fontWeight: 700,
-                marginBottom: 8,
-              }}
-            >
-              Your identity
-            </div>
-            <textarea
-              value={identity}
-              onChange={(e) => setIdentity(e.target.value)}
-              rows={2}
-              style={{
-                width: "100%",
-                background: "transparent",
-                border: "none",
-                color: T.tx,
-                fontFamily: S,
-                fontSize: 20,
-                fontWeight: 600,
-                outline: "none",
-                resize: "none",
-                lineHeight: 1.35,
-                boxSizing: "border-box",
-              }}
-            />
-          </div>
-          {identity.trim() !== suggestion && (
-            <button
-              onClick={() => setIdentity(suggestion)}
-              style={{
-                background: "transparent",
-                border: "none",
-                borderRadius: 14,
-                padding: "8px 12px",
-                color: T.txS,
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: "pointer",
-                fontFamily: S,
-                marginBottom: 14,
-              }}
-            >
-              Reset to suggestion
-            </button>
-          )}
-          <div
-            style={{
-              fontFamily: M,
-              fontSize: 14,
-              color: T.txH,
-              lineHeight: 1.6,
-              marginBottom: 4,
-            }}
-          >
-            This is a starting point — edit it to sound like you. You can always
-            refine it later.
-          </div>
-
-          <button
-            onClick={() =>
-              identity.trim() &&
-              onComplete({
-                name: name.trim(),
-                squadChoice,
-                squadName: squadName.trim(),
-                squadCode: squadCode.trim(),
-                behavior: behavior.trim(),
-                cue: cue.trim(),
-                identity: identity.trim(),
-                habitColor,
-              })
-            }
-            style={prim(identity.trim().length > 0)}
-          >
-            Enter Black Diamond
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return null;
 }
@@ -3502,6 +3240,12 @@ export default function App() {
   const [myAvatar, setMyAvatar] = useState(SAVED.myAvatar ?? null);
   const [showReclaim, setShowReclaim] = useState(false);
   const [showBuild, setShowBuild] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
+  const [showCommit, setShowCommit] = useState(false);
+  // undefined while loading, null when the captain has not shared a map yet
+  const [mapRow, setMapRow] = useState(undefined);
+  const [commits, setCommits] = useState([]);
+  const [pastVotes, setPastVotes] = useState(0);
   const fileInputRef = useRef(null);
   const [toast, setToast] = useState("");
   const [toastOn, setToastOn] = useState(false);
@@ -3560,7 +3304,7 @@ export default function App() {
       // Signing back in on a cleared or new device: already in a squad, so skip sign-up.
       setScreen((s) => (s === "onboarding" ? "app" : s));
       setMyGroup((prev) =>
-        prev && prev.id === sq.id
+        prev && prev.id === sq.id && prev.createdBy === sq.created_by
           ? prev
           : {
               id: sq.id,
@@ -3623,18 +3367,133 @@ export default function App() {
     // eslint-disable-next-line
   }, [session]);
 
+  const gid = myGroup && myGroup.id;
+  const uid = session && session.user && session.user.id;
+  async function loadMap() {
+    if (!gid || !uid) return;
+    const [m, c] = await Promise.all([
+      supabase.from("squad_maps").select("*").eq("squad_id", gid).maybeSingle(),
+      supabase
+        .from("squad_commitments")
+        .select("user_id, version, focus, snapshot, committed_at")
+        .eq("squad_id", gid),
+    ]);
+    if (m.error || c.error) return;
+    setCommits(c.data || []);
+    setMapRow((p) =>
+      p && m.data && p.updated_at === m.data.updated_at ? p : m.data || null
+    );
+  }
+  useEffect(() => {
+    setMapRow(undefined);
+    setCommits([]);
+    if (!gid || !uid) return;
+    loadMap();
+    // Everyone sees the new map, and who is in, without reloading.
+    const ch = supabase.channel("map-" + gid);
+    ["squad_maps", "squad_commitments"].forEach((table) =>
+      ch.on(
+        "postgres_changes",
+        { event: "*", schema: "public", table, filter: "squad_id=eq." + gid },
+        loadMap
+      )
+    );
+    ch.subscribe();
+    const f = () => document.visibilityState === "visible" && loadMap();
+    document.addEventListener("visibilitychange", f);
+    return () => {
+      supabase.removeChannel(ch);
+      document.removeEventListener("visibilitychange", f);
+    }; // eslint-disable-next-line
+  }, [gid, uid]);
+  const myCommit = commits.find((c) => c.user_id === uid);
+  const mapState = !gid
+    ? null
+    : mapRow === null
+    ? isCaptain
+      ? "setup"
+      : null
+    : !mapRow
+    ? null
+    : !myCommit
+    ? "commit"
+    : myCommit.version !== mapRow.version
+    ? "recommit"
+    : null;
+  // A new member reads the map before anything else. A recommit waits on Today instead.
+  useEffect(() => {
+    if (mapState === "commit" && screen === "app") setShowCommit(true);
+  }, [mapState, screen]);
+  async function publishMap(map, major) {
+    const { data, error } = await supabase.rpc("publish_map", {
+      _squad: gid,
+      _map: map,
+    });
+    if (error || !data)
+      return "That didn't share. Check your connection and try again.";
+    const first = !mapRow;
+    setShowSetup(false);
+    setMapRow(data);
+    loadMap();
+    showToast(
+      first
+        ? "Shared. Your squad can commit now."
+        : major
+        ? "Shared. Everyone will be asked to recommit."
+        : "Saved for the whole squad."
+    );
+    if (first) setTab("group");
+    return "";
+  }
+  async function commitMap(version, focus) {
+    const { data, error } = await supabase.rpc("commit_to_map", {
+      _squad: gid,
+      _version: version,
+      _focus: focus,
+    });
+    if (error || !data) {
+      if (error && String(error.message).indexOf("MAP_CHANGED") >= 0) {
+        await loadMap();
+        return "Your captain just changed the map. Read it again, then commit.";
+      }
+      return "That didn't save. Check your connection and try again.";
+    }
+    setCommits((p) => p.filter((c) => c.user_id !== uid).concat([data]));
+    setShowCommit(false);
+    showToast("You're in.");
+    return "";
+  }
+
   const [members, setMembers] = useState([]);
   useEffect(() => {
     let cancelled = false;
     async function loadHabits() {
       const me = session && session.user;
       if (!me) return;
-      const { data: rows } = await supabase.from("habits").select("*");
-      if (!rows) return;
-      const { data: logRows } = await supabase
-        .from("habit_logs")
-        .select("habit_id, log_date")
-        .eq("user_id", me.id);
+      if (gid && mapRow === undefined) return;
+      const { data: every } = await supabase.from("habits").select("*");
+      if (!every) return;
+      // Once a map is shared, the squad's habits are exactly what is on it.
+      const rows = every.filter((r) =>
+        r.archived_at ? false : mapRow ? r.squad_id === gid : !r.in_map
+      );
+      // The server hands back 1,000 rows at a time; 180 days of logs is more than that.
+      const logRows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data: page } = await supabase
+          .from("habit_logs")
+          .select("habit_id, log_date")
+          .eq("user_id", me.id)
+          .order("log_date", { ascending: false })
+          .order("habit_id")
+          .range(from, from + 999);
+        if (!page) return;
+        logRows.push(...page);
+        if (page.length < 1000) break;
+      }
+      const shown = new Set(rows.map((r) => r.id));
+      if (!cancelled)
+        setPastVotes(logRows.filter((r) => !shown.has(r.habit_id)).length);
       const logsByHabit = {};
       (logRows || []).forEach((r) => {
         if (!logsByHabit[r.habit_id]) logsByHabit[r.habit_id] = {};
@@ -3650,9 +3509,14 @@ export default function App() {
           identity: r.identity || "",
           stack: r.cue || "",
           days: r.days,
+          inMap: r.in_map,
+          amount: r.in_map
+            ? amount({ count: r.goal_count, unit: r.goal_unit })
+            : "",
           createdAt: r.created_at,
           blueprint: {
             type: r.kind || "build",
+            statement: r.in_map && r.statement ? "I will " + r.statement : "",
             identity: r.identity || "",
             cue: r.cue || "",
             attractive: "",
@@ -3687,7 +3551,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [session && session.user && session.user.id, myGroup && myGroup.id]);
+  }, [uid, gid, mapRow === undefined, mapRow && mapRow.updated_at]);
   useEffect(() => {
     let cancelled = false;
     async function loadLeaderboard() {
@@ -3709,12 +3573,19 @@ export default function App() {
       const cutoffKey = dateKey(getOffset(190));
       let uids = [me.id];
       let capId = me.id;
+      const joined = {};
+      const plan = [...habits, ...anti];
+      const isDue = (i) =>
+        !plan.length || plan.some((h) => dueOn(h, getOffset(i)));
       if (myGroup && myGroup.id) {
         const { data: memRows } = await supabase
           .from("squad_members")
-          .select("user_id")
+          .select("user_id, joined_at")
           .eq("squad_id", myGroup.id);
         if (memRows && memRows.length) uids = memRows.map((r) => r.user_id);
+        (memRows || []).forEach((r) => {
+          if (r.joined_at) joined[r.user_id] = dateKey(new Date(r.joined_at));
+        });
         capId = myGroup.createdBy || me.id;
       }
       const { data: profRows } = await supabase
@@ -3734,30 +3605,29 @@ export default function App() {
             .gte("log_date", cutoffKey)
             .order("log_date", { ascending: false });
           const dates = new Set((logRows || []).map((r) => r.log_date));
-          let i = dates.has(dateKey(getOffset(0))) ? 0 : 1;
-          let streak = 0;
-          while (dates.has(dateKey(getOffset(i)))) {
-            streak++;
-            i++;
-          }
-          let thisWeek = 0;
-          let lastWeek = 0;
+          const hit = (i) => dates.has(dateKey(getOffset(i)));
+          // Counted from the day they joined or the map started, on scheduled days only.
+          const since = [joined[uid] || "", (mapRow && mapRow.starts_on) || ""]
+            .sort()
+            .pop();
+          const counts = (i) =>
+            hit(i) || (i > 0 && dateKey(getOffset(i)) >= since && isDue(i));
+          const streak = streakBy(hit, isDue);
+          let done = 0;
+          let due = 0;
           for (let j = 0; j < 7; j++) {
-            if (dates.has(dateKey(getOffset(j)))) thisWeek++;
+            if (hit(j)) done++;
+            if (counts(j)) due++;
           }
-          for (let j = 7; j < 14; j++) {
-            if (dates.has(dateKey(getOffset(j)))) lastWeek++;
-          }
-          const pct = Math.round((thisWeek / 7) * 100);
+          const pct = due ? Math.round((done / due) * 100) : 0;
           return {
             id: uid,
             today: dates.has(TODAY),
-            missedYesterday: !dates.has(dateKey(getOffset(1))),
+            missedYesterday: counts(1) && !hit(1),
             name: nameMap[uid] || (uid === me.id ? myName || "You" : "Member"),
             pct,
             streak,
             votes: (logRows || []).length,
-            trend: thisWeek >= lastWeek ? "up" : "down",
             color: palette[idx % palette.length],
             isYou: uid === me.id,
             isCap: uid === capId,
@@ -3790,9 +3660,9 @@ export default function App() {
         .from("messages")
         .select("*")
         .eq("squad_id", gid)
-        .order("created_at", { ascending: true })
+        .order("created_at", { ascending: false })
         .limit(200);
-      if (!cancelled && rows) setMessages(rows);
+      if (!cancelled && rows) setMessages(rows.reverse());
     }
     loadMessages();
     const ch = supabase
@@ -3821,7 +3691,6 @@ export default function App() {
   }, [myGroup && myGroup.id]);
   async function sendMessage(bodyText, kind) {
     const me = session && session.user;
-    const gid = myGroup && myGroup.id;
     const text = (bodyText || "").trim();
     if (!me || !gid || !text) return;
     const { data: row } = await supabase
@@ -3972,7 +3841,8 @@ export default function App() {
     }
     if (groupRow) {
       setMyGroup(groupRow);
-      showToast("You're in! Welcome to the squad.");
+      if (sqChoice === "create") setShowSetup(true);
+      else showToast("You're in. Welcome to the squad.");
     }
   }
   async function finishOnboarding(data) {
@@ -4027,41 +3897,8 @@ export default function App() {
       }
       groupRow = __mkRow(__sq2);
     }
-    const firstHabit = {
-      id: Date.now(),
-      name: data.behavior,
-      color: data.habitColor,
-      log: {},
-      identity: data.identity,
-      stack: data.cue,
-      blueprint: {
-        type: "build",
-        identity: data.identity,
-        cue: data.cue,
-        attractive: "",
-        easy: "",
-        satisfying: "",
-      },
-    };
-    const __onbCap = !groupRow || !!(user && groupRow.createdBy === user.id);
-    if (user && __onbCap && data.behavior) {
-      const { data: newHabitRow } = await supabase
-        .from("habits")
-        .insert({
-          user_id: user.id,
-          name: firstHabit.name,
-          color: firstHabit.color,
-          kind: "build",
-          identity: firstHabit.identity,
-          cue: firstHabit.stack,
-          is_anti: false,
-        })
-        .select()
-        .single();
-      if (newHabitRow) firstHabit.id = newHabitRow.id;
-    }
-    if (__onbCap && data.behavior) setHabits((p) => [...p, firstHabit]);
     if (groupRow) setMyGroup(groupRow);
+    if (data.squadChoice === "create") setShowSetup(true);
     setScreen("app");
   }
   function handleAvatarUpload(e) {
@@ -4204,6 +4041,7 @@ export default function App() {
             name: data.name,
             color: data.color,
             is_anti: true,
+            squad_id: gid || null,
             kind: "reclaim",
             identity: data.name,
             cue: data.cue,
@@ -4398,7 +4236,7 @@ export default function App() {
 
   return (
     <>
-      <style>{CSS}</style>
+      <style>{CSS + CAPTAIN_CSS}</style>
       <div className="bd-stage">
         <div
           className={
@@ -4436,6 +4274,22 @@ export default function App() {
                     habits={habits}
                     anti={anti}
                     isCaptain={isCaptain}
+                    canAdd={!gid}
+                    onMap={
+                      gid && isCaptain && mapRow
+                        ? () => setShowSetup(true)
+                        : null
+                    }
+                    card={
+                      <TodayCard
+                        state={mapState}
+                        onOpen={() =>
+                          mapState === "setup"
+                            ? setShowSetup(true)
+                            : setShowCommit(true)
+                        }
+                      />
+                    }
                     hasSquad={!!(myGroup && myGroup.id)}
                     doHabit={doHabit}
                     undoHabit={undoHabit}
@@ -4460,6 +4314,23 @@ export default function App() {
                       members={sorted}
                       messages={messages}
                       myAvatar={myAvatar}
+                      goal={
+                        mapRow ? (
+                          <GoalCard
+                            row={mapRow}
+                            isCaptain={isCaptain}
+                            members={sorted}
+                            commits={commits}
+                            onOpen={() => setShowCommit(true)}
+                            onEdit={() => setShowSetup(true)}
+                          />
+                        ) : (
+                          <TodayCard
+                            state={mapState}
+                            onOpen={() => setShowSetup(true)}
+                          />
+                        )
+                      }
                       onCopy={copyCode}
                       onNudge={(names) => {
                         sendMessage(
@@ -4494,7 +4365,12 @@ export default function App() {
                 ))}
               {tab === "progress" && (
                 <Screen key="progress" title="Progress" {...head}>
-                  <Progress habits={habits} anti={anti} onDetail={openDetail} />
+                  <Progress
+                    habits={habits}
+                    anti={anti}
+                    past={pastVotes}
+                    onDetail={openDetail}
+                  />
                 </Screen>
               )}
               {tab === "settings" && (
@@ -4536,7 +4412,7 @@ export default function App() {
                   onDelete={deleteHabit}
                   T={T}
                   darkMode={darkMode}
-                  canEdit={isCaptain}
+                  canEdit={isCaptain && !detailHabit.habit.inMap}
                 />
               )}
               {showReclaim && (
@@ -4545,6 +4421,25 @@ export default function App() {
                   onCancel={() => setShowReclaim(false)}
                   T={T}
                   darkMode={darkMode}
+                />
+              )}
+              {showSetup && isCaptain && gid && (
+                <CaptainSetup
+                  key={gid}
+                  squadId={gid}
+                  squadName={myGroup.name}
+                  current={mapRow || null}
+                  hasOldHabits={!mapRow && habits.length > 0}
+                  onPublish={publishMap}
+                  onClose={() => setShowSetup(false)}
+                />
+              )}
+              {showCommit && mapRow && (
+                <CommitScreen
+                  row={mapRow}
+                  mine={myCommit}
+                  onCommit={commitMap}
+                  onClose={() => setShowCommit(false)}
                 />
               )}
               {showBuild && (

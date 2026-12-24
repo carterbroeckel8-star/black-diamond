@@ -144,18 +144,24 @@ const DOW1 = ["S", "M", "T", "W", "T", "F", "S"];
 const logOf = (h) => h.log || h.guarded || {};
 const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
 
-function runLength(has) {
-  let i = has(0) ? 0 : 1;
+// A day with nothing scheduled neither breaks a streak nor adds to it.
+export function streakBy(hit, due) {
   let s = 0;
-  while (i < 400 && has(i)) {
-    s++;
-    i++;
+  for (let i = 0; i < 400; i++) {
+    if (hit(i)) s++;
+    else if (i > 0 && due(i)) break;
   }
   return s;
 }
+export function dueOn(h, d) {
+  return !h.days || !h.days.length || h.days.indexOf(DOW2[d.getDay()]) >= 0;
+}
 function streakOf(h) {
   const log = logOf(h);
-  return runLength((i) => !!log[keyOf(ago(i))]);
+  return streakBy(
+    (i) => !!log[keyOf(ago(i))],
+    (i) => dueOn(h, ago(i))
+  );
 }
 function votesOn(items, n) {
   const k = keyOf(ago(n));
@@ -194,7 +200,7 @@ function becoming(identity) {
     .replace(/[.\s]+$/, "");
   if (!s) return "";
   s = s
-    .replace(/^i\s*(am|'m|’m)\s+(becoming\s+)?/i, "")
+    .replace(/^(i|we)\s*(am|are|'m|’m|'re|’re)\s+(becoming\s+)?/i, "")
     .replace(/^(becoming|to be|be)\s+/i, "");
   return "becoming " + s;
 }
@@ -426,7 +432,9 @@ function HabitRow({ h, onDone, onUndo, onDetail, onHint }) {
   };
   const s = streakOf(h);
   const id = becoming(h.identity);
-  const cue = String(h.stack || "").trim();
+  const cue = [String(h.stack || "").trim(), h.amount]
+    .filter(Boolean)
+    .join(", ");
   const sub = [cue ? cue[0].toUpperCase() + cue.slice(1) : "", id]
     .filter(Boolean)
     .join(" · ");
@@ -500,9 +508,12 @@ function HabitRow({ h, onDone, onUndo, onDetail, onHint }) {
 }
 
 export function Today({
-  habits,
+  habits: every,
   anti,
   isCaptain,
+  canAdd,
+  onMap,
+  card,
   hasSquad,
   doHabit,
   undoHabit,
@@ -514,13 +525,20 @@ export function Today({
   onCheckin,
   toast,
 }) {
-  const all = [...habits, ...anti];
   const today = keyOf(new Date());
+  // The captain picks the days, so only today's habits ask for a vote.
+  const habits = every.filter((h) => dueOn(h, new Date()) || logOf(h)[today]);
+  const resting = every.filter((h) => habits.indexOf(h) < 0);
+  const all = [...habits, ...anti];
+  const everything = [...every, ...anti];
   const done = habits.filter((h) => logOf(h)[today]).length;
   const held = anti.filter((h) => logOf(h)[today]).length;
   const votes = done + held;
   const left = all.length - votes;
-  const streak = runLength((i) => votesOn(all, i) > 0);
+  const streak = streakBy(
+    (i) => votesOn(everything, i) > 0,
+    (i) => everything.some((h) => dueOn(h, ago(i)))
+  );
   const now = new Date();
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(now);
@@ -623,7 +641,9 @@ export function Today({
             </div>
             <div style={{ fontSize: 15, color: "var(--tx2)", marginTop: 6 }}>
               {!all.length
-                ? "Your habits will show up here"
+                ? every.length
+                  ? "Nothing scheduled today"
+                  : "Your habits will show up here"
                 : left === 0
                 ? "Every vote is in for today"
                 : plural(left, "vote") + " left to close out today"}
@@ -642,7 +662,7 @@ export function Today({
             const k = keyOf(d);
             const isT = k === today;
             const future = k > today;
-            const hit = all.some((h) => logOf(h)[k]);
+            const hit = everything.some((h) => logOf(h)[k]);
             return (
               <div key={i} style={{ width: 36, textAlign: "center" }}>
                 <div
@@ -691,42 +711,58 @@ export function Today({
           })}
         </div>
       </section>
+      {card}
 
-      <Section
-        title="Habits"
-        right={habits.length ? done + " of " + habits.length : ""}
-      />
-      <div className="bd-list">
-        {habits.map((h) => (
-          <HabitRow
-            key={h.id}
-            h={h}
-            onDone={() => doHabit(h.id)}
-            onUndo={() => undoHabit(h.id)}
-            onDetail={() => onDetail(h, false)}
-            onHint={() => toast("Press and hold to log")}
+      {every.length || !isCaptain || canAdd ? (
+        <>
+          <Section
+            title="Habits"
+            right={habits.length ? done + " of " + habits.length : ""}
           />
-        ))}
-        {!habits.length && !isCaptain ? (
-          <div className="bd-row" style={{ padding: 20 }}>
-            <span className="bd-sub" style={{ margin: 0 }}>
-              Your captain hasn't added any habits yet. They'll show up here as
-              soon as they do.
-            </span>
+          <div className="bd-list">
+            {habits.map((h) => (
+              <HabitRow
+                key={h.id}
+                h={h}
+                onDone={() => doHabit(h.id)}
+                onUndo={() => undoHabit(h.id)}
+                onDetail={() => onDetail(h, false)}
+                onHint={() => toast("Press and hold to log")}
+              />
+            ))}
+            {!habits.length && (every.length || !isCaptain) ? (
+              <div className="bd-row" style={{ padding: 20 }}>
+                <span className="bd-sub" style={{ margin: 0 }}>
+                  {every.length
+                    ? "Nothing scheduled today. Rest is part of the plan."
+                    : "Your captain is still setting the goal. Your habits show up here once it's shared."}
+                </span>
+              </div>
+            ) : null}
+            {canAdd ? (
+              <button className="bd-row bd-link" onClick={onBuild}>
+                Add a habit
+              </button>
+            ) : null}
+            {onMap ? (
+              <button className="bd-row bd-link" onClick={onMap}>
+                Change the map
+              </button>
+            ) : null}
           </div>
-        ) : null}
-        {isCaptain ? (
-          <button className="bd-row bd-link" onClick={onBuild}>
-            Add a habit
-          </button>
-        ) : null}
-      </div>
-      {habits.length ? (
-        <p className="bd-foot">
-          Press and hold to log. Every log is a vote for who you're becoming.
-        </p>
+          {habits.length ? (
+            <p className="bd-foot">
+              Press and hold to log. Every log is a vote for who you're
+              becoming.
+            </p>
+          ) : null}
+          {resting.length ? (
+            <p className="bd-foot">
+              Not today: {resting.map((h) => h.name).join(", ")}
+            </p>
+          ) : null}
+        </>
       ) : null}
-
       {anti.length || isCaptain ? (
         <>
           <Section
@@ -861,7 +897,15 @@ export function SquadForm({
   );
 }
 
-export function Squad({ group, members, messages, myAvatar, onNudge, onCopy }) {
+export function Squad({
+  goal,
+  group,
+  members,
+  messages,
+  myAvatar,
+  onNudge,
+  onCopy,
+}) {
   const [all, setAll] = useState(false);
   const ranked = [...members].sort(
     (a, b) => b.pct - a.pct || b.streak - a.streak
@@ -943,6 +987,8 @@ export function Squad({ group, members, messages, myAvatar, onNudge, onCopy }) {
           ))}
         </div>
       </section>
+
+      {goal}
 
       {n <= 1 ? (
         <section className="bd-card" style={{ marginTop: 20 }}>
@@ -1088,11 +1134,11 @@ export function Squad({ group, members, messages, myAvatar, onNudge, onCopy }) {
 
 /* ---------- Progress ---------- */
 const STONES = [10, 25, 50, 100, 250, 500, 1000, 2500, 5000];
-export function Progress({ habits, anti, onDetail }) {
+export function Progress({ habits, anti, past, onDetail }) {
   const all = [...habits, ...anti];
   const total = all.reduce(
     (s, h) => s + Object.values(logOf(h)).filter(Boolean).length,
-    0
+    past || 0
   );
   const next =
     STONES.find((m) => m > total) || (Math.floor(total / 5000) + 1) * 5000;

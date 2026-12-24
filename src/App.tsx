@@ -3352,10 +3352,22 @@ export default function App() {
       );
   }, [session && session.user && session.user.id]);
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: authSub } = supabase.auth.onAuthStateChange((_e, s) =>
-      setSession(s)
-    );
+    // A signed-out device must ask for sign-in, never show the saved squad as if it were live.
+    const needSignIn = () =>
+      setScreen((s) => {
+        if (s !== "app") return s;
+        showToast("You've been signed out. Sign in to keep logging.");
+        return "signin";
+      });
+    // An error here means offline, not signed out, so the saved view stays.
+    supabase.auth.getSession().then(({ data, error }) => {
+      setSession(data.session);
+      if (!data.session && !error) needSignIn();
+    });
+    const { data: authSub } = supabase.auth.onAuthStateChange((e, s) => {
+      setSession(s);
+      if (e === "SIGNED_OUT") needSignIn();
+    });
     return () => authSub.subscription.unsubscribe();
   }, []);
   useEffect(() => {
@@ -4005,88 +4017,52 @@ export default function App() {
     };
     reader.readAsDataURL(file);
   }
+  // Every log and undo goes through here: show it at once, then put it back if it didn't save.
+  async function setLogged(kind, id, on) {
+    const [setList, key] =
+      kind === "habit" ? [setHabits, "log"] : [setAnti, "guarded"];
+    if (!uid) {
+      showToast("You're offline or signed out, so that didn't save.");
+      return false;
+    }
+    const mark = (v) =>
+      setList((p) =>
+        p.map((x) =>
+          x.id !== id ? x : { ...x, [key]: { ...x[key], [TODAY]: v } }
+        )
+      );
+    mark(on);
+    const logs = supabase.from("habit_logs");
+    let error;
+    try {
+      ({ error } = on
+        ? await logs.insert({ habit_id: id, user_id: uid, log_date: TODAY })
+        : await logs
+            .delete()
+            .eq("habit_id", id)
+            .eq("user_id", uid)
+            .eq("log_date", TODAY));
+    } catch (e) {
+      error = e;
+    }
+    // 23505: already logged today, for example from another device.
+    if (error && error.code !== "23505") {
+      mark(!on);
+      showToast("That didn't save. Check your connection and try again.");
+      return false;
+    }
+    return true;
+  }
   async function doHabit(id) {
-    const __sbUser = session && session.user;
-    const h = habits.find((h) => h.id === id);
-    if (!h) return;
-    setHabits((p) =>
-      p.map((x) =>
-        x.id !== id ? x : { ...x, log: { ...x.log, [TODAY]: true } }
-      )
-    );
-    showToast("That's a vote for who you're becoming.");
-    if (__sbUser) {
-      const { error } = await supabase
-        .from("habit_logs")
-        .insert({ habit_id: h.id, user_id: __sbUser.id, log_date: TODAY });
-      if (error && error.code !== "23505") {
-        setHabits((p) =>
-          p.map((x) =>
-            x.id !== id ? x : { ...x, log: { ...x.log, [TODAY]: false } }
-          )
-        );
-        showToast("That didn't save. Check your connection and try again.");
-      }
-    }
+    if (await setLogged("habit", id, true))
+      showToast("That's a vote for who you're becoming.");
   }
-  async function undoHabit(id) {
-    const __sbUser2 = session && session.user;
-    if (__sbUser2) {
-      try {
-        await supabase
-          .from("habit_logs")
-          .delete()
-          .eq("habit_id", id)
-          .eq("user_id", __sbUser2.id)
-          .eq("log_date", TODAY);
-      } catch (e) {}
-    }
-    setHabits((p) =>
-      p.map((x) =>
-        x.id !== id ? x : { ...x, log: { ...x.log, [TODAY]: false } }
-      )
-    );
+  const undoHabit = (id) => setLogged("habit", id, false);
+  async function doGuard(id) {
+    if (await setLogged("hold", id, true)) showToast("Ground held.");
   }
-  function doGuard(id) {
-    const h = anti.find((h) => h.id === id);
-    if (!h) return;
-    const __gu = session && session.user;
-    if (__gu) {
-      supabase
-        .from("habit_logs")
-        .insert({ habit_id: id, user_id: __gu.id, log_date: TODAY })
-        .then(
-          function () {},
-          function () {}
-        );
-    }
-    setAnti((p) =>
-      p.map((x) =>
-        x.id !== id ? x : { ...x, guarded: { ...x.guarded, [TODAY]: true } }
-      )
-    );
-    showToast("Ground held.");
-  }
-  function doBreak(id) {
-    const __bu = session && session.user;
-    if (__bu) {
-      supabase
-        .from("habit_logs")
-        .delete()
-        .eq("habit_id", id)
-        .eq("user_id", __bu.id)
-        .eq("log_date", TODAY)
-        .then(
-          function () {},
-          function () {}
-        );
-    }
-    setAnti((p) =>
-      p.map((x) =>
-        x.id !== id ? x : { ...x, guarded: { ...x.guarded, [TODAY]: false } }
-      )
-    );
-    showToast("Hold released.");
+  async function doBreak(id) {
+    if (await setLogged("hold", id, false)) showToast("Hold released.");
   }
   async function deleteAccount() {
     const ok = window.confirm(
@@ -4273,7 +4249,7 @@ export default function App() {
   // ── Screen routing: cinematic intro first ──
   async function signOut() {
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: "local" });
     } catch (e) {}
     try {
       localStorage.removeItem("bd_v1");

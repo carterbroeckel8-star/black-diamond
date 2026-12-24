@@ -2,7 +2,10 @@
 // Report, block, remove and contact. The rules behind these live in the database.
 import { useState, useEffect } from "react";
 
+export const CONTACT_EMAIL = "blackdiamondcrew.app@gmail.com";
+
 export const SAFETY_CSS = `
+.sh p a{color:var(--blueInk)}
 .sh-scrim{position:absolute;inset:0;z-index:97;background:rgba(0,0,0,.5);animation:bdFade .2s ease}
 .sh{position:absolute;left:0;right:0;bottom:0;z-index:98;max-height:88%;overflow-y:auto;overscroll-behavior:contain;background:var(--bg);border-radius:24px 24px 0 0;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);box-shadow:0 -1px 0 var(--sep);animation:slideUp .36s cubic-bezier(.32,.72,0,1)}
 .sh h2{margin:0 4px 4px;font-size:22px;line-height:1.25;letter-spacing:-.01em}
@@ -209,7 +212,12 @@ export function ContactSheet({ onSend, onClose }) {
       <p>
         {sent
           ? "Thanks. If you need an answer, we'll reply to the email on your account."
-          : "A problem, a safety concern, or a privacy question. We'll reply to the email on your account."}
+          : "A problem, a safety concern, or a privacy question. We'll reply to the email on your account."}{" "}
+        {sent ? null : (
+          <>
+            Or email <a href={"mailto:" + CONTACT_EMAIL}>{CONTACT_EMAIL}</a>.
+          </>
+        )}
       </p>
       {sent ? null : (
         <>

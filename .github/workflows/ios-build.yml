@@ -1,0 +1,47 @@
+# Verifies the iOS app actually compiles, on a macOS runner.
+# Standard macOS runners are free and unmetered while this repo is public.
+#
+# This runs WITHOUT an Apple Developer account: it archives with code
+# signing disabled, which catches build breakage early. Signing and
+# TestFlight upload get added once the membership exists.
+#
+# Run it from the Actions tab (Run workflow). It is manual on purpose so
+# it does not run on every commit.
+
+name: iOS build check
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build the web app
+        run: npm run build
+
+      - name: Add the iOS platform if not already committed
+        run: if [ ! -d ios ]; then npx cap add ios; fi
+
+      - name: Copy the web build into the native shell
+        run: npx cap sync ios
+
+      - name: Archive without signing
+        run: >
+          xcodebuild
+          -workspace ios/App/App.xcworkspace
+          -scheme App
+          -configuration Release
+          -sdk iphoneos
+          -archivePath build/App.xcarchive
+          archive
+          CODE_SIGNING_ALLOWED=NO

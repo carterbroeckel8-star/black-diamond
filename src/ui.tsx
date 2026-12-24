@@ -1071,7 +1071,7 @@ export function Squad({
 
       {n > 1 ? (
         <section className="bd-card" style={{ marginTop: 28 }}>
-          <div className="bd-name">Never miss twice</div>
+          <div className="bd-name">Get back to it</div>
           <div className="bd-sub" style={{ fontSize: 15 }}>
             {missed.length
               ? listNames(missed) +
@@ -1087,10 +1087,6 @@ export function Squad({
               Send a nudge
             </button>
           ) : null}
-          <div style={{ fontSize: 13, color: "var(--tx2)", marginTop: 14 }}>
-            “Missing once is an accident. Missing twice is the start of a new
-            habit.” James Clear
-          </div>
         </section>
       ) : null}
 
@@ -1334,8 +1330,7 @@ export function Progress({ habits, anti, past, onDetail }) {
         </>
       ) : null}
       <p className="bd-foot" style={{ margin: "28px 4px 0" }}>
-        Results lag effort. Keep voting. “Each action is a vote for the type of
-        person you wish to become.” James Clear
+        Results take longer than effort. Keep voting.
       </p>
     </>
   );

@@ -137,12 +137,12 @@ function HabitDetail({
   // Blueprint fields depend on type
   const buildFields = [
     { key: "identity", label: "Who I'm becoming", ph: "I am someone who..." },
-    { key: "cue", label: "Make it obvious — when & where", ph: "After I..." },
-    { key: "attractive", label: "Make it attractive", ph: "I pair it with..." },
-    { key: "easy", label: "Make it easy — two-minute version", ph: "Just..." },
+    { key: "cue", label: "When and where", ph: "After I..." },
+    { key: "attractive", label: "What makes it fun", ph: "I pair it with..." },
+    { key: "easy", label: "The smallest version", ph: "Just..." },
     {
       key: "satisfying",
-      label: "Make it satisfying — the reward",
+      label: "The reward",
       ph: "I get to...",
     },
   ];
@@ -753,13 +753,13 @@ function HabitDetail({
                 marginBottom: 4,
               }}
             >
-              Never miss twice
+              Get back to it
             </div>
             <div style={{ fontSize: 15, color: T.txS, lineHeight: 1.55 }}>
               You've missed {currentMissStreak} days in a row.{" "}
               {isBuild
                 ? bp.easy
-                  ? `Remember your two-minute version: "${bp.easy}"`
+                  ? `Remember your smallest version: "${bp.easy}"`
                   : "Get back on track today."
                 : bp.replacement
                 ? `Remember your replacement: "${bp.replacement}"`
@@ -1094,7 +1094,7 @@ function BuildFlow({ onComplete, onCancel, T, darkMode }) {
             },
             {
               k: "stack",
-              t: "Create a habit stack",
+              t: "Add to a routine",
               d: "Attach the new habit to one you already do.",
             },
           ].map((o) => (
@@ -1156,10 +1156,10 @@ function BuildFlow({ onComplete, onCancel, T, darkMode }) {
             n="Step 1"
             chapter={
               kind === "create"
-                ? "Clear · Implementation intention"
+                ? "New habit"
                 : kind === "replace"
-                ? "Clear · Habit replacement"
-                : "Clear · Habit stacking"
+                ? "Replace a habit"
+                : "Add to a routine"
             }
             title="Design your statement."
             sub={
@@ -1370,7 +1370,7 @@ function BuildFlow({ onComplete, onCancel, T, darkMode }) {
             n="Step 3"
             chapter="Measure it"
             title="What's your daily goal?"
-            sub="How much, and how you'll measure it. What gets measured gets managed."
+            sub="How much, and how you'll measure it."
           />
           <div
             style={{
@@ -1484,7 +1484,7 @@ function BuildFlow({ onComplete, onCancel, T, darkMode }) {
           <PB />
           <SH
             n="Step 4"
-            chapter="Clear · Law 1 — Make it obvious"
+            chapter="Time"
             title="When exactly?"
             sub="Give the habit a specific time on the days you chose. A habit with a home on your clock gets done."
           />
@@ -1979,19 +1979,6 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
             You don't break a bad habit by fighting it. You reclaim the identity
             it stole from you — one small system at a time.
           </div>
-          <div
-            style={{
-              fontFamily: M,
-              fontSize: 14,
-              color: T.txH,
-              lineHeight: 1.6,
-              maxWidth: 270,
-              margin: "0 auto 40px",
-            }}
-          >
-            "The ultimate form of intrinsic motivation is when a habit becomes
-            part of your identity." — James Clear
-          </div>
           <button
             onClick={() => setStep(1)}
             style={{ ...prim(true), marginTop: 0 }}
@@ -2054,7 +2041,7 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
           <ProgressBar />
           <StepHead
             n="Step 2"
-            chapter="Clear · Law 1 — Make it invisible"
+            chapter="The trigger"
             title="What triggers it?"
             sub="Every habit starts with a cue. Time, place, emotion, or the people around you. Find the trigger and you can change the environment."
           />
@@ -2084,11 +2071,11 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
                 marginBottom: 5,
               }}
             >
-              Gladwell's insight
+              Why it matters
             </div>
             <div style={{ fontSize: 15, color: T.txS, lineHeight: 1.6 }}>
-              Small shifts in context tip behavior more than willpower ever
-              will. The environment is the lever.
+              A small change around you is easier to keep than a promise to try
+              harder.
             </div>
           </div>
           <button
@@ -2109,7 +2096,7 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
           <ProgressBar />
           <StepHead
             n="Step 3"
-            chapter="Clear · Law 2 — The craving"
+            chapter="The need"
             title="What are you really after?"
             sub="Every behavior serves a deeper need. You're not chasing the phone — you're chasing the feeling it gives you. Name it."
           />
@@ -2151,7 +2138,7 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
           <ProgressBar />
           <StepHead
             n="Step 4"
-            chapter="Clear · Identity"
+            chapter="Identity"
             title="Who does this make you?"
             sub="This is the hardest question. When you do this behavior, who are you being? And who do you want to be instead?"
           />
@@ -2210,7 +2197,7 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
           <ProgressBar />
           <StepHead
             n="Step 5"
-            chapter="Clear · Law 3 — Make it hard"
+            chapter="Your space"
             title="Change the environment."
             sub="Don't rely on willpower. Add friction. What's one change to your space that makes the old behavior harder to start?"
           />
@@ -2265,7 +2252,7 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
           <ProgressBar />
           <StepHead
             n="Step 6"
-            chapter="Clear · Habit substitution"
+            chapter="The swap"
             title="What will you do instead?"
             sub="You can't just delete a habit — you replace it. When the cue hits, what's the new response that meets the same craving?"
           />
@@ -2316,7 +2303,7 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
           <ProgressBar />
           <StepHead
             n="Step 7"
-            chapter="Clear · Identity-based habits"
+            chapter="New identity"
             title="Write your new identity."
             sub="This is what you'll track. Not 'don't do the bad thing' — but the identity you vote for every time you resist."
           />
@@ -2484,19 +2471,6 @@ function ReclaimFlow({ onComplete, onCancel, T, darkMode }) {
                 </div>
               </div>
             ))}
-          </div>
-          <div
-            style={{
-              fontFamily: M,
-              fontSize: 14,
-              color: T.txH,
-              textAlign: "center",
-              lineHeight: 1.6,
-              marginBottom: 20,
-            }}
-          >
-            "Every action you take is a vote for the type of person you wish to
-            become."
           </div>
           <button
             onClick={() =>

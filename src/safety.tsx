@@ -40,7 +40,7 @@ function Sheet({ label, onClose, children }) {
         <button
           className="bd-cta"
           onClick={onClose}
-          style={{ background: "var(--card)", color: "var(--tx)" }}
+          style={{ background: "var(--card)", "--btnTx": "var(--tx)" }}
         >
           Close
         </button>

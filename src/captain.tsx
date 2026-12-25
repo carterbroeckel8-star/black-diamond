@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Captain-led setup: 180-day goal, then who the group must become, then the
+// Captain-led setup: the goal and its end date, then who the group must become, then the
 // habits that prove it. Members read the finished map and commit to it.
 import { useState, useEffect, useRef } from "react";
 
@@ -82,6 +82,36 @@ export const daysText = (d) =>
   !d || !d.length || d.length === 7
     ? "Every day"
     : DOW.filter((x) => d.includes(x)).join(", ");
+export const iso = (d) =>
+  d.getFullYear() +
+  "-" +
+  String(d.getMonth() + 1).padStart(2, "0") +
+  "-" +
+  String(d.getDate()).padStart(2, "0");
+const toDate = (s) => {
+  const [y, m, d] = String(s).split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
+const plusDays = (s, n) => {
+  const d = toDate(s);
+  d.setDate(d.getDate() + n);
+  return iso(d);
+};
+const daysFrom = (a, b) => Math.round((toDate(b) - toDate(a)) / 86400000);
+export const dateText = (s) =>
+  toDate(s).toLocaleDateString("en", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+// Where the squad is in its timeline. Day 1 is the day the captain shared it.
+export function timeline(row) {
+  const today = iso(new Date());
+  const end = row.map.end || plusDays(row.starts_on, 179);
+  const total = daysFrom(row.starts_on, end) + 1;
+  const day = Math.max(1, Math.min(total, daysFrom(row.starts_on, today) + 1));
+  return { day, total, end, over: today > end };
+}
 const line = (h) =>
   [h.when, amount(h), daysText(h.days)].filter(Boolean).join(" · ");
 
@@ -89,6 +119,7 @@ const line = (h) =>
 const promise = (m) =>
   JSON.stringify([
     low(m.goal),
+    m.end,
     m.identities
       .map((i) =>
         JSON.stringify([
@@ -111,6 +142,7 @@ const promise = (m) =>
 export function changes(was, now) {
   const flat = (m) => [
     ["goal", m.goal],
+    ...(m.end ? [["end date", dateText(m.end)]] : []),
     ...m.identities.flatMap((i) => [
       ["identity", i.text],
       ...i.habits.map((h) => [
@@ -129,19 +161,6 @@ export function changes(was, now) {
     gone: a.filter((x) => !B.includes(key(x))),
   };
 }
-export function dayOf(startsOn) {
-  if (!startsOn) return 1;
-  const [y, m, d] = startsOn.split("-").map(Number);
-  const now = new Date();
-  const n =
-    Math.round(
-      (new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
-        new Date(y, m - 1, d)) /
-        86400000
-    ) + 1;
-  return Math.max(1, Math.min(180, n));
-}
-
 /* ---------- idea library ----------
    [trait, why it matters, words that suggest it, habits: [name, action, when, count, unit]] */
 const LIB = [
@@ -522,7 +541,7 @@ export function MapView({ map, onEdit }) {
       <div className="bd-card cf-goal">
         <div className="cf-idh">
           <span style={{ fontSize: 15, color: "var(--tx2)" }}>
-            Our 180-day goal
+            {map.end ? "Our goal, by " + dateText(map.end) : "Our goal"}
           </span>
           {onEdit ? (
             <button
@@ -590,11 +609,73 @@ export function MapView({ map, onEdit }) {
   );
 }
 
+/* ---------- how long ---------- */
+const SPANS = [
+  [30, "30 days"],
+  [60, "60 days"],
+  [90, "90 days"],
+  [180, "6 months"],
+  [365, "1 year"],
+];
+export function Timeline({ from, today, span, end, ok, onChange }) {
+  const custom = !span;
+  return (
+    <div className="cf-f">
+      <span className="cf-lab">How long?</span>
+      <div className="cf-chips">
+        {SPANS.filter(
+          ([n]) => daysFrom(today, plusDays(from, n - 1)) >= 6 || span === n
+        ).map(([n, l]) => (
+          <button
+            key={n}
+            className="cf-chip"
+            aria-pressed={span === n}
+            onClick={() => onChange(n, "")}
+          >
+            {l}
+          </button>
+        ))}
+        <button
+          className="cf-chip"
+          aria-pressed={custom}
+          onClick={() => !custom && onChange(null, end)}
+        >
+          Pick a date
+        </button>
+      </div>
+      {custom ? (
+        <input
+          type="date"
+          className="bd-field"
+          aria-label="End date"
+          style={{ marginTop: 12 }}
+          min={plusDays(today, 6)}
+          max={plusDays(today, 730)}
+          value={end}
+          onChange={(e) => onChange(null, e.target.value)}
+        />
+      ) : null}
+      <p className="cf-note">
+        {!ok
+          ? "Pick a date from one week to two years from now."
+          : custom
+          ? "That's " + (daysFrom(from, end) + 1) + " days in total."
+          : "Ends " +
+            dateText(end) +
+            ". If you have a race, exam or final, pick that date."}
+      </p>
+    </div>
+  );
+}
+
 /* ---------- captain setup ---------- */
-function startState(map) {
+function startState(row) {
+  const map = row && row.map;
   if (!map)
     return {
       kind: "Team",
+      span: 90,
+      end: "",
       goal: "",
       look: "",
       ids: [],
@@ -617,8 +698,12 @@ function startState(map) {
       ),
     ];
   });
+  const t = timeline(row);
   return {
     kind: map.kind || "Team",
+    // A finished goal needs a new end date; a running one keeps its own.
+    span: t.over ? 90 : null,
+    end: t.over ? "" : t.end,
     goal: map.goal,
     look: map.look || "",
     ids: map.identities.map((i) => ({
@@ -645,9 +730,10 @@ export function CaptainSetup({
   const [S, set] = useState(() => {
     try {
       const d = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (d && d.base === (current ? current.updated_at : "")) return d.S;
+      if (d && d.base === (current ? current.updated_at : ""))
+        return { span: 90, end: "", ...d.S };
     } catch (e) {}
-    return startState(current && current.map);
+    return startState(current);
   });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -680,8 +766,18 @@ export function CaptainSetup({
   const at = S.at < 0 ? last : Math.min(S.at, last);
   const st = steps[at];
 
+  const today = iso(new Date());
+  const running = current && !timeline(current).over;
+  // Lengths count from the day the goal started, or from today for a new one.
+  const from = running ? current.starts_on : today;
+  const end = S.span ? plusDays(from, S.span - 1) : S.end;
+  const endOk =
+    !!end &&
+    ((running && end === timeline(current).end) ||
+      (daysFrom(today, end) >= 6 && daysFrom(today, end) <= 730));
   const map = {
     kind: S.kind,
+    end,
     goal: S.goal.trim(),
     look: S.look.trim(),
     identities: ids
@@ -701,7 +797,7 @@ export function CaptainSetup({
     !!(h.name.trim() && h.action.trim() && h.when.trim() && h.days.length);
   const ready = (s) =>
     s.t === "goal"
-      ? S.goal.trim().length > 3
+      ? S.goal.trim().length > 3 && endOk
       : s.t === "look"
       ? S.look.trim().length > 3 || S.editing
       : s.t === "ids"
@@ -774,6 +870,7 @@ export function CaptainSetup({
     JSON.stringify([
       m.kind,
       m.goal,
+      m.end,
       m.look,
       m.identities.map((i) => [
         i.text,
@@ -802,7 +899,7 @@ export function CaptainSetup({
     const missing = steps.findIndex((s) => !ready(s));
     if (missing >= 0) return go(missing);
     setBusy(true);
-    const err = await onPublish(map, major);
+    const err = await onPublish({ ...map, today }, major);
     setBusy(false);
     if (err) setMsg(err);
     else done();
@@ -822,7 +919,7 @@ export function CaptainSetup({
   if (st.t === "goal")
     content = (
       <>
-        <h1>What will you achieve in 180 days?</h1>
+        <h1>What will you achieve together?</h1>
         <p className="cf-sub">
           Pick the big one. It can depend on things you don't control. The next
           steps are about what you do.
@@ -852,6 +949,14 @@ export function CaptainSetup({
             onChange={(e) => up({ goal: e.target.value })}
           />
         </label>
+        <Timeline
+          from={from}
+          today={today}
+          span={S.span}
+          end={end}
+          ok={endOk}
+          onChange={(span, d) => up({ span, end: d })}
+        />
       </>
     );
   else if (st.t === "look")
@@ -1311,7 +1416,7 @@ export function CommitScreen({ row, mine, onCommit, onClose }) {
 export function TodayCard({ state, onOpen }) {
   const c = {
     setup: [
-      "Set your squad's 180 days",
+      "Set your squad's goal",
       "Pick the goal, who you need to become, and the habits that prove it. Your squad commits to what you share.",
       "Start setup",
     ],
@@ -1319,6 +1424,11 @@ export function TodayCard({ state, onOpen }) {
       "Your squad's map is ready",
       "Read what you're all building and say you're in.",
       "See the map",
+    ],
+    ended: [
+      "Your time is up",
+      "The end date on your goal has passed. Look at how it went with your squad, then set the next one.",
+      "Set the next goal",
     ],
     recommit: [
       "The map changed",
@@ -1340,7 +1450,7 @@ export function TodayCard({ state, onOpen }) {
   );
 }
 export function GoalCard({ row, isCaptain, members, commits, onOpen, onEdit }) {
-  const d = dayOf(row.starts_on);
+  const { day, total, end, over } = timeline(row);
   const inn = (m) =>
     commits.some((c) => c.user_id === m.id && c.version === row.version);
   const was = (m) => commits.some((c) => c.user_id === m.id);
@@ -1357,7 +1467,9 @@ export function GoalCard({ row, isCaptain, members, commits, onOpen, onEdit }) {
           }}
         >
           <span>Our goal</span>
-          <span className="bd-num">Day {d} of 180</span>
+          <span className="bd-num">
+            {over ? "Ended " + dateText(end) : "Day " + day + " of " + total}
+          </span>
         </div>
         <div
           style={{
@@ -1372,14 +1484,18 @@ export function GoalCard({ row, isCaptain, members, commits, onOpen, onEdit }) {
           {row.map.goal}
         </div>
         <div className="bd-bar" style={{ height: 6 }}>
-          <b style={{ width: (d / 180) * 100 + "%" }} />
+          <b style={{ width: (over ? 1 : day / total) * 100 + "%" }} />
         </div>
         <button
           className="bd-tint"
           style={{ marginTop: 18 }}
           onClick={isCaptain ? onEdit : onOpen}
         >
-          {isCaptain ? "View or change the map" : "See the map"}
+          {isCaptain
+            ? over
+              ? "Set the next goal"
+              : "View or change the map"
+            : "See the map"}
         </button>
       </section>
       <div className="bd-sec">

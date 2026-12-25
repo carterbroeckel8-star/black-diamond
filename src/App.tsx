@@ -26,6 +26,7 @@ import {
   GoalCard,
   TodayCard,
   amount,
+  timeline,
 } from "./captain";
 import { SAFETY_CSS, PersonSheet, ContactSheet, PeopleList } from "./safety";
 const supabase = createClient(
@@ -3432,6 +3433,8 @@ export default function App() {
     ? "commit"
     : myCommit.version !== mapRow.version
     ? "recommit"
+    : isCaptain && timeline(mapRow).over
+    ? "ended"
     : null;
   // A new member reads the map before anything else. A recommit waits on Today instead.
   useEffect(() => {
@@ -3444,6 +3447,8 @@ export default function App() {
     });
     if (error && String(error.message).indexOf("OBJECTIONABLE") >= 0)
       return "Something on the map breaks the community rules. Change the wording and try again.";
+    if (error && String(error.message).indexOf("BAD_END") >= 0)
+      return "Pick an end date from one week to two years from now.";
     if (error || !data)
       return "That didn't share. Check your connection and try again.";
     const first = !mapRow;
@@ -3492,7 +3497,7 @@ export default function App() {
       const rows = every.filter((r) =>
         r.archived_at ? false : mapRow ? r.squad_id === gid : !r.in_map
       );
-      // The server hands back 1,000 rows at a time; 180 days of logs is more than that.
+      // The server hands back 1,000 rows at a time, and a long goal has more logs than that.
       const logRows = [];
       for (let from = 0; ; from += 1000) {
         const { data: page } = await supabase
@@ -3585,7 +3590,7 @@ export default function App() {
         "#FFD54F",
         "#E57373",
       ];
-      const cutoffKey = dateKey(getOffset(190));
+      const cutoffKey = dateKey(getOffset(400));
       let uids = [me.id];
       let capId = me.id;
       const joined = {};
@@ -3613,12 +3618,19 @@ export default function App() {
       });
       const results = await Promise.all(
         uids.map(async (uid, idx) => {
-          const { data: logRows } = await supabase
-            .from("habit_logs")
-            .select("log_date")
-            .eq("user_id", uid)
-            .gte("log_date", cutoffKey)
-            .order("log_date", { ascending: false });
+          const logRows = [];
+          for (let from = 0; ; from += 1000) {
+            const { data: page } = await supabase
+              .from("habit_logs")
+              .select("log_date")
+              .eq("user_id", uid)
+              .gte("log_date", cutoffKey)
+              .order("log_date", { ascending: false })
+              .order("habit_id")
+              .range(from, from + 999);
+            logRows.push(...(page || []));
+            if (!page || page.length < 1000) break;
+          }
           const dates = new Set((logRows || []).map((r) => r.log_date));
           const hit = (i) => dates.has(dateKey(getOffset(i)));
           // Counted from the day they joined or the map started, on scheduled days only.
@@ -4337,7 +4349,7 @@ export default function App() {
                       <TodayCard
                         state={mapState}
                         onOpen={() =>
-                          mapState === "setup"
+                          mapState === "setup" || mapState === "ended"
                             ? setShowSetup(true)
                             : setShowCommit(true)
                         }

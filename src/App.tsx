@@ -21,13 +21,13 @@ import {
 } from "./ui";
 import {
   CAPTAIN_CSS,
-  CaptainSetup,
   CommitScreen,
   GoalCard,
   TodayCard,
   amount,
   timeline,
 } from "./captain";
+import { CaptainSetup, SETUP_CSS } from "./setup";
 import { SAFETY_CSS, PersonSheet, ContactSheet, PeopleList } from "./safety";
 const supabase = createClient(
   "https://dfoirzqmqezomgfbcncx.supabase.co",
@@ -3446,7 +3446,7 @@ export default function App() {
       _map: map,
     });
     if (error && String(error.message).indexOf("OBJECTIONABLE") >= 0)
-      return "Something on the map breaks the community rules. Change the wording and try again.";
+      return "Something on the plan breaks the community rules. Change the wording and try again.";
     if (error && String(error.message).indexOf("BAD_END") >= 0)
       return "Pick an end date from one week to two years from now.";
     if (error || !data)
@@ -3474,7 +3474,7 @@ export default function App() {
     if (error || !data) {
       if (error && String(error.message).indexOf("MAP_CHANGED") >= 0) {
         await loadMap();
-        return "Your captain just changed the map. Read it again, then commit.";
+        return "Your captain just changed the plan. Read it again, then commit.";
       }
       return "That didn't save. Check your connection and try again.";
     }
@@ -4301,7 +4301,7 @@ export default function App() {
 
   return (
     <>
-      <style>{CSS + CAPTAIN_CSS + SAFETY_CSS}</style>
+      <style>{CSS + CAPTAIN_CSS + SETUP_CSS + SAFETY_CSS}</style>
       <div className="bd-stage">
         <div
           className={

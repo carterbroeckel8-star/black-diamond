@@ -746,7 +746,7 @@ export function Today({
             ) : null}
             {onMap ? (
               <button className="bd-row bd-link" onClick={onMap}>
-                Change the map
+                Change the plan
               </button>
             ) : null}
           </div>

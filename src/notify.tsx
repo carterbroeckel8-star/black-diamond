@@ -7,6 +7,13 @@ export const NOTIFY_CSS = `
 .nt-steps{list-style:none;margin:16px 0 20px;padding:0;background:var(--card);border-radius:20px}
 .nt-steps li{position:relative;display:flex;gap:14px;align-items:flex-start;padding:14px 16px}
 .nt-steps li+li::before{content:"";position:absolute;top:0;right:0;left:62px;height:1px;background:var(--sep)}
+.nt-bar{display:flex;align-items:center;gap:8px;margin:14px 0 0;color:var(--tx2)}
+.nt-bar>span{flex:none;width:44px;height:44px;border-radius:50%;background:var(--raise);display:flex;align-items:center;justify-content:center}
+.nt-bar>div{flex:1;min-width:0;height:44px;border-radius:22px;background:var(--raise);display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 6px;font-size:14px}
+.nt-bar>div>em{flex:1;min-width:0;font-style:normal;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tx)}
+.nt-bar i{flex:none;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-style:normal}
+.nt-bar .hit{color:var(--onBlue);background:var(--blue);border-radius:50%;box-shadow:0 0 0 4px var(--blueTint)}
+.nt-cap{margin:10px 4px 0!important;font-size:14px!important}
 .nt-ico{flex:none;width:32px;height:32px;border-radius:8px;background:var(--blueTint);color:var(--blueInk);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}
 .nt-steps b{font-weight:600}
 .nt-steps small{display:block;font-size:14px;line-height:1.4;color:var(--tx2);margin-top:2px}
@@ -27,6 +34,8 @@ export function device() {
     android: /Android/.test(ua),
     iosChrome: ios && /CriOS|EdgiOS|FxiOS/.test(ua),
     // Browsers inside other apps can't add to the Home Screen, and Google blocks sign-in there too.
+    // The software version in this text is frozen, but Safari's own version is real. The buttons moved in 26 and again in 27.
+    safari: ios ? Number((ua.match(/Version\/(\d+)/) || [])[1]) || 0 : 0,
     inApp:
       /Instagram|FBAN|FBAV|FB_IAB|Snapchat|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Pinterest/.test(
         ua
@@ -211,6 +220,32 @@ const DOTS = (
     <path d="M12 5.500v.01M12 12v.01M12 18.500v.01" />
   </Line>
 );
+const LINES = (
+  <Line>
+    <path d="M4 7h16M4 12h16M4 17h9" />
+  </Line>
+);
+const DOTS3 = (
+  <Line>
+    <path d="M6 12v.01M12 12v.01M18 12v.01" />
+  </Line>
+);
+const TABS_ = (
+  <Line>
+    <rect x="4" y="8" width="12" height="12" rx="3" />
+    <path d="M8 5h9a3 3 0 013 3v9" />
+  </Line>
+);
+const BACK = (
+  <Line>
+    <path d="M14.500 6l-6 6 6 6" />
+  </Line>
+);
+const AGAIN = (
+  <Line>
+    <path d="M19 12a7 7 0 11-2.200-5M19 4v4h-4" />
+  </Line>
+);
 const GEM = (
   <Line>
     <path d="M12 3l9 9-9 9-9-9z" />
@@ -223,6 +258,42 @@ const COMPASS = (
   </Line>
 );
 
+// A picture of the bar on their own screen, with the one thing to tap lit up.
+function Bar({ kind }) {
+  if (kind === "old")
+    return (
+      <div
+        className="nt-bar"
+        aria-hidden="true"
+        style={{ justifyContent: "space-between", padding: "0 10px" }}
+      >
+        <i>{BACK}</i>
+        <i style={{ transform: "scaleX(-1)" }}>{BACK}</i>
+        <i className="hit">{SHARE}</i>
+        <i>{LINES}</i>
+        <i>{TABS_}</i>
+      </div>
+    );
+  return (
+    <div className="nt-bar" aria-hidden="true">
+      {kind === "chrome" ? null : <span>{BACK}</span>}
+      <div>
+        {kind === "chrome" ? null : (
+          <i className={kind === "lines" ? "hit" : ""}>{LINES}</i>
+        )}
+        <em>blackdiamondcrew.app</em>
+        <i className={kind === "chrome" ? "hit" : ""}>
+          {kind === "chrome" ? SHARE : AGAIN}
+        </i>
+      </div>
+      {kind === "chrome" ? null : (
+        <span className={kind === "dots" ? "hit" : ""}>
+          {kind === "dots" ? DOTS3 : TABS_}
+        </span>
+      )}
+    </div>
+  );
+}
 function Steps({ items }) {
   return (
     <ol className="nt-steps">
@@ -291,35 +362,64 @@ export function InstallSheet({ onClose, onInstalled }) {
       onClose={onClose}
       close={button ? "Not now" : "Got it"}
     >
-      <h2>Put Black Diamond on your Home Screen</h2>
+      <h2>Add it to your Home Screen</h2>
       <p>
         {d.ios
-          ? "It opens like any other app, and it's the only way an iPhone can get your reminders."
+          ? "It's the only way an iPhone can get your reminders."
           : "It opens full screen, like any other app."}
       </p>
       {d.ios ? (
-        <Steps
-          items={[
-            d.iosChrome
-              ? [SHARE, "Tap the Share button by the address bar"]
-              : [
-                  SHARE,
-                  "Tap the menu button by the address, then Share",
-                  "If you already see the Share button, the square with an arrow, tap that.",
-                ],
-            [
-              PLUS,
-              "Scroll down and tap Add to Home Screen",
-              "Not in the list? Tap Edit Actions at the bottom to add it.",
-            ],
-            [CHECK, "Leave Open as Web App on, then tap Add"],
-            [
-              GEM,
-              "Open Black Diamond from your Home Screen",
-              "Sign in once more there. Everything you've logged will be waiting.",
-            ],
-          ]}
-        />
+        <>
+          <Bar
+            kind={
+              d.iosChrome
+                ? "chrome"
+                : d.safari >= 27 || !d.safari
+                ? "lines"
+                : d.safari === 26
+                ? "dots"
+                : "old"
+            }
+          />
+          <p className="nt-cap">
+            This is just a picture. Find the same bar at the top or bottom of
+            your screen, and tap the blue part there.
+          </p>
+          <Steps
+            items={[
+              ...(d.iosChrome
+                ? [[SHARE, "Tap the Share button at the end of the address"]]
+                : d.safari >= 27 || !d.safari
+                ? [
+                    [
+                      LINES,
+                      "Tap the small lines at the left end of the address",
+                      "Can't find them? Press and hold the web address itself.",
+                    ],
+                    [SHARE, "Tap Share"],
+                  ]
+                : d.safari === 26
+                ? [
+                    [DOTS3, "Tap the three dots to the right of the address"],
+                    [SHARE, "Tap Share"],
+                  ]
+                : [
+                    [SHARE, "Tap the Share button at the bottom of the screen"],
+                  ]),
+              [
+                PLUS,
+                "Scroll down and tap Add to Home Screen",
+                "Not there? Tap More, or Edit Actions at the very bottom.",
+              ],
+              [CHECK, "Leave Open as Web App on, then tap Add"],
+              [
+                GEM,
+                "Open Black Diamond from your Home Screen",
+                "Sign in once more there. Everything you've logged will be waiting.",
+              ],
+            ]}
+          />
+        </>
       ) : button ? (
         <button
           className="bd-cta"

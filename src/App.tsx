@@ -3488,7 +3488,7 @@ export default function App() {
     const t = setTimeout(() => {
       const d = device();
       const what =
-        (d.ios || d.android) && !d.installed && !d.inApp && mayAsk("install")
+        (d.ios || d.android) && !d.installed && !d.inApp && mayAsk("install2")
           ? "install"
           : d.push &&
             Notification.permission !== "denied" &&
@@ -3498,7 +3498,8 @@ export default function App() {
           ? "remind"
           : null;
       if (!what) return;
-      noteAsked(what);
+      // The first version of these steps was wrong for iPhones, so everyone gets offered the right ones.
+      noteAsked(what === "install" ? "install2" : what);
       setNotice(what);
     }, 1500);
     return () => clearTimeout(t);

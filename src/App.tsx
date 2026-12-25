@@ -29,6 +29,17 @@ import {
 } from "./captain";
 import { CaptainSetup, SETUP_CSS } from "./setup";
 import { SAFETY_CSS, PersonSheet, ContactSheet, PeopleList } from "./safety";
+import {
+  NOTIFY_CSS,
+  InstallSheet,
+  ReminderSheet,
+  NotifySettings,
+  device,
+  mayAsk,
+  noteAsked,
+  refresh,
+  turnOff,
+} from "./notify";
 const supabase = createClient(
   "https://dfoirzqmqezomgfbcncx.supabase.co",
   "sb_publishable_ktYshEjlmAzMjFnpWZkSSw_1MTdq_Lr",
@@ -3203,6 +3214,8 @@ function Onboarding({ onComplete, T, darkMode }) {
   return null;
 }
 
+const TABS = ["today", "group", "chat", "progress", "settings"];
+
 export default function App() {
   const SAVED = (() => {
     try {
@@ -3232,6 +3245,9 @@ export default function App() {
   const [pastVotes, setPastVotes] = useState(0);
   const [person, setPerson] = useState(null);
   const [showContact, setShowContact] = useState(false);
+  const [notice, setNotice] = useState(null); // "install" or "remind"
+  const [prefs, setPrefs] = useState(null);
+  const [pushOn, setPushOn] = useState(false);
   const [blocked, setBlocked] = useState([]);
   const [removed, setRemoved] = useState([]);
   // Bumped to re-read squad membership and chat after a change or on return to the app.
@@ -3239,18 +3255,15 @@ export default function App() {
   const fileInputRef = useRef(null);
   const [toast, setToast] = useState("");
   const [toastOn, setToastOn] = useState(false);
-  const [tab, setTab] = useState("today");
+  // A tapped notification opens the app on the right tab.
+  const [tab, setTab] = useState(() => {
+    const want = new URLSearchParams(window.location.search).get("tab");
+    if (!want) return "today";
+    window.history.replaceState(null, "", "/" + window.location.hash);
+    return TABS.includes(want) ? want : "today";
+  });
   const savingRef = useRef(false);
   const [darkMode, setDarkMode] = useState(SAVED.darkMode ?? true);
-  const [notifOn, setNotifOn] = useState(SAVED.notifOn ?? false);
-  // Stored preference must not outlive the real permission (user may revoke it).
-  useEffect(() => {
-    if (
-      typeof Notification === "undefined" ||
-      Notification.permission !== "granted"
-    )
-      setNotifOn(false);
-  }, []);
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -3263,11 +3276,10 @@ export default function App() {
           anti,
           myAvatar,
           darkMode,
-          notifOn,
         })
       );
     } catch (e) {}
-  }, [screen, myName, myGroup, habits, anti, myAvatar, darkMode, notifOn]);
+  }, [screen, myName, myGroup, habits, anti, myAvatar, darkMode]);
   const [session, setSession] = useState(null);
   const isCaptain =
     !myGroup ||
@@ -3440,6 +3452,78 @@ export default function App() {
   useEffect(() => {
     if (mapState === "commit" && screen === "app") setShowCommit(true);
   }, [mapState, screen]);
+  // Keep this phone's notifications working, and listen for taps on them.
+  useEffect(() => {
+    if (!uid) return;
+    refresh(supabase).then((p) => {
+      if (!p) return;
+      setPrefs(p);
+      setPushOn(true);
+    });
+    if (!("serviceWorker" in navigator)) return;
+    const f = (e) => {
+      const want =
+        e.data &&
+        e.data.open &&
+        new URLSearchParams(String(e.data.open).split("?")[1]).get("tab");
+      if (TABS.includes(want)) setTab(want);
+    };
+    navigator.serviceWorker.addEventListener("message", f);
+    return () => navigator.serviceWorker.removeEventListener("message", f);
+  }, [uid]);
+  // Google refuses to sign anyone in from inside Instagram and similar apps.
+  useEffect(() => {
+    if (screen === "signin" && device().inApp) setNotice("install");
+  }, [screen]);
+  // Ask once people are actually in: after they commit, never on top of something else.
+  const settled =
+    screen === "app" &&
+    !!uid &&
+    !!mapRow &&
+    !!myCommit &&
+    !showCommit &&
+    !showSetup;
+  useEffect(() => {
+    if (!settled || notice) return;
+    const t = setTimeout(() => {
+      const d = device();
+      const what =
+        (d.ios || d.android) && !d.installed && !d.inApp && mayAsk("install")
+          ? "install"
+          : d.push &&
+            Notification.permission !== "denied" &&
+            !pushOn &&
+            (d.installed || d.android) &&
+            mayAsk("remind")
+          ? "remind"
+          : null;
+      if (!what) return;
+      noteAsked(what);
+      setNotice(what);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [settled]);
+  async function savePrefs(next) {
+    const before = prefs;
+    setPrefs(next);
+    const { data, error } = await supabase.rpc("save_notification_prefs", {
+      _reminder: next.reminder,
+      _at: String(next.reminder_at).slice(0, 5),
+      _nudges: next.nudges,
+      _plan: next.plan,
+    });
+    if (error || !data) {
+      setPrefs(before);
+      showToast(FAIL);
+    }
+  }
+  async function nudge(people) {
+    const { data, error } = await supabase.rpc("send_nudge", {
+      _squad: gid,
+      _users: people.map((p) => p.id),
+    });
+    return error ? null : data;
+  }
   async function publishMap(map, major) {
     const { data, error } = await supabase.rpc("publish_map", {
       _squad: gid,
@@ -4260,6 +4344,8 @@ export default function App() {
 
   // ── Screen routing: cinematic intro first ──
   async function signOut() {
+    // The next person on this phone must not get your reminders.
+    await turnOff(supabase, false);
     try {
       await supabase.auth.signOut({ scope: "local" });
     } catch (e) {}
@@ -4301,7 +4387,7 @@ export default function App() {
 
   return (
     <>
-      <style>{CSS + CAPTAIN_CSS + SETUP_CSS + SAFETY_CSS}</style>
+      <style>{CSS + CAPTAIN_CSS + SETUP_CSS + SAFETY_CSS + NOTIFY_CSS}</style>
       <div className="bd-stage">
         <div
           className={
@@ -4400,14 +4486,18 @@ export default function App() {
                         )
                       }
                       onCopy={copyCode}
-                      onNudge={(names) => {
-                        sendMessage(
-                          names.join(" and ") +
+                      onNudge={async (people) => {
+                        const ok = await sendMessage(
+                          people.map((m) => m.name).join(" and ") +
                             ", one check-in today and it stays at once.",
                           "chat"
-                        ).then(
-                          (ok) =>
-                            ok && showToast("Nudge sent to the squad chat.")
+                        );
+                        const r = await nudge(people);
+                        if (!ok) return;
+                        showToast(
+                          r && r.sent
+                            ? "Nudge sent to their phone and the squad chat."
+                            : "Nudge sent to the squad chat."
                         );
                       }}
                     />
@@ -4469,6 +4559,18 @@ export default function App() {
                     onContact={() => setShowContact(true)}
                     lists={
                       <>
+                        <NotifySettings
+                          prefs={prefs}
+                          on={pushOn}
+                          onAsk={() => setNotice("remind")}
+                          onInstall={() => setNotice("install")}
+                          onSave={savePrefs}
+                          onOff={async () => {
+                            await turnOff(supabase, true);
+                            setPushOn(false);
+                            showToast("Notifications are off on this device.");
+                          }}
+                        />
                         <PeopleList
                           title="Blocked people"
                           rows={blocked}
@@ -4546,7 +4648,33 @@ export default function App() {
                   onBlock={blockPerson}
                   onDelete={deleteMessage}
                   onRemove={removePerson}
+                  onNudge={async (p) => {
+                    const r = await nudge([p]);
+                    if (!r) return FAIL;
+                    showToast(
+                      r.sent
+                        ? "Nudge sent to " + p.name + "'s phone."
+                        : r.already
+                        ? "You already nudged " + p.name + " today."
+                        : r.done
+                        ? p.name + " has nothing left today."
+                        : p.name +
+                          " doesn't have nudges on. Try the squad chat."
+                    );
+                    return "";
+                  }}
                   onClose={() => setPerson(null)}
+                />
+              )}
+              {notice === "remind" && (
+                <ReminderSheet
+                  supabase={supabase}
+                  at={prefs && String(prefs.reminder_at).slice(0, 5)}
+                  onOn={(p) => {
+                    setPrefs(p);
+                    setPushOn(true);
+                  }}
+                  onClose={() => setNotice(null)}
                 />
               )}
               {showContact && (
@@ -4589,6 +4717,15 @@ export default function App() {
                 />
               )}
             </>
+          )}
+          {notice === "install" && (
+            <InstallSheet
+              onClose={() => setNotice(null)}
+              onInstalled={() => {
+                setNotice(null);
+                showToast("Added. Open it from your Home Screen.");
+              }}
+            />
           )}
           <Toast text={toast} on={toastOn} />
         </div>

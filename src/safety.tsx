@@ -29,7 +29,7 @@ const REASONS = [
   "Something else",
 ];
 
-function Sheet({ label, onClose, children }) {
+export function Sheet({ label, onClose, children, close = "Close" }) {
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", k);
@@ -45,7 +45,7 @@ function Sheet({ label, onClose, children }) {
           onClick={onClose}
           style={{ background: "var(--card)", "--btnTx": "var(--tx)" }}
         >
-          Close
+          {close}
         </button>
       </div>
     </>
@@ -60,6 +60,7 @@ export function PersonSheet({
   onBlock,
   onDelete,
   onRemove,
+  onNudge,
   onClose,
 }) {
   const [step, setStep] = useState("menu");
@@ -157,6 +158,15 @@ export function PersonSheet({
       </h2>
       {message ? <p>{message.body}</p> : <p style={{ margin: "0 0 8px" }} />}
       <div className="bd-list">
+        {!mine ? (
+          <button
+            className="bd-row bd-link"
+            disabled={busy}
+            onClick={() => run(() => onNudge(target))}
+          >
+            Nudge {name}
+          </button>
+        ) : null}
         {!mine ? (
           <button className="bd-row bd-link" onClick={() => setStep("why")}>
             Report {message ? "message" : name}

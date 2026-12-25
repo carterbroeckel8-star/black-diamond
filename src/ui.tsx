@@ -918,9 +918,10 @@ export function Squad({
   const top = all ? ranked : ranked.slice(0, 8);
   const me = ranked.findIndex((m) => m.isYou);
   const rows = !all && me >= 8 ? [...top.slice(0, 7), ranked[me]] : top;
-  const missed = ranked
-    .filter((m) => m.votes > 0 && m.missedYesterday && !m.today && !m.isYou)
-    .map((m) => m.name);
+  const slipped = ranked.filter(
+    (m) => m.votes > 0 && m.missedYesterday && !m.today && !m.isYou
+  );
+  const missed = slipped.map((m) => m.name);
   const today = keyOf(new Date());
   const seen = {};
   const checkins = [...messages].reverse().filter((m) => {
@@ -1087,7 +1088,7 @@ export function Squad({
             <button
               className="bd-tint"
               style={{ marginTop: 14 }}
-              onClick={() => onNudge(missed)}
+              onClick={() => onNudge(slipped)}
             >
               Send a nudge
             </button>
